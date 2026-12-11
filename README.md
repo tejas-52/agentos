@@ -14,7 +14,7 @@ A crew of agents reads and writes one graph stored in a single [Relate](https://
 
 | You want to… | Do this |
 |---|---|
-| **See it with no install** | Open the live page: _add your GitHub Pages link here_ (or open `web/index.html`). Press **Play the demo story**, drag the **time slider**, and run Cypher in **Query the crew's memory yourself**: real Relate, compiled to WebAssembly, in your browser. |
+| **See it with no install** | Open the live page: **https://tejas-52.github.io/agentos/** (or open `web/index.html`). Press **Play the demo story**, drag the **time slider**, and run Cypher in **Query the crew's memory yourself**: real Relate, compiled to WebAssembly, in your browser. |
 | **Run it** | `pip install -r requirements.txt` then `python -m agentos serve`, open http://127.0.0.1:8765, press **Run the demo story** |
 | **Ask the committed store why it shipped** | `python -m agentos why m_032ebedc56` |
 | **Travel back in time** | `python -m agentos at Sprout 28` shows what Sprout believed at moment 28 and what was already outdated |
@@ -112,6 +112,8 @@ Every recall result says how it was found: `vector`, `graph:<topic>` (reached th
 
 Measured with `python bench/benchmark.py`. Seeded and reproducible; method and caveats in [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md).
 
+Read this as a capability comparison, not a contest: the baselines have no way to record who read what or who disagrees, so their 0% in the last two columns is structural. That gap is the point. Those answers need relationships, and only the graph has them.
+
 5 agents, 160 shared facts, 65 later corrected, 17 weaker wrong claims planted. Same records, queries and embedding for every setup:
 
 | Memory setup | Correct answers | Stale after a correction | Misled by a weak claim | Disagreements flagged | Readers alerted |
@@ -148,7 +150,7 @@ Shared memory is read by every agent and sent to the model, so AgentOS treats ev
 **Prerequisites:** Python 3.10+. No API key, no Docker, no database server.
 
 ```bash
-git clone <this repo> && cd agentos
+git clone https://github.com/tejas-52/agentos.git && cd agentos
 python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
