@@ -38,7 +38,7 @@ On a seeded benchmark (5 agents, 160 shared facts, 65 corrected, 17 weaker wrong
 - **Cross-site protection:** requests from other websites and unknown hosts are refused. We found and fixed a real hole where any webpage could wipe the local store.
 - **Bounded inputs and read-only Cypher.**
 - **Audit trail:** every write has an author and a history.
-- 45 automated tests, run in CI on Linux, macOS and Windows.
+- 54 automated tests, run in CI on Linux, macOS and Windows.
 
 ## How we built it
 
@@ -77,4 +77,4 @@ Agent memory isn't a list of embeddings. The valuable part is the edges between 
 
 ## Built with
 
-relate, relate-wasm, webassembly, neo4j, cypher, python, mcp, starlette, nebius-token-factory, llama, javascript, html, css
+relate, relate-wasm, webassembly, neo4j, cypher, python, mcp, starlette, nebius-token-factory, deepseek, javascript, html, css

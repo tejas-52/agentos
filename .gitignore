@@ -6,3 +6,4 @@ __pycache__/
 *.egg-info/
 # the store is committed on purpose: data/agentos.rl
 .claude/settings.local.json
+data/live.rl

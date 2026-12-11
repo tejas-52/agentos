@@ -178,8 +178,13 @@ Write memories as short, specific, checkable statements. When a fact is a
 value of something (a version, a location, a number, an owner), fill subject,
 attribute and value so AgentOS can detect when agents agree, disagree or update it.
 Use confidence 0.0-1.0 honestly. Cite evidence by memory id when you build on one.
+You have no tools and cannot see the codebase: anything that is not in your task
+or in shared memory is an assumption, so give it confidence 0.6 or less.
+Restating what shared memory already says is not progress; add what YOUR role
+contributes. {must}
 If your inbox says a belief you used is stale, use the new one.
 If there is an open conflict you can settle, set "resolve".
+Address your handoff to next_agent.
 
 Return JSON:
 {{"say": "one sentence for the team chat",
@@ -197,8 +202,36 @@ PIPELINE = [
     ("deployer", "Ship: {mission}"),
 ]
 
+# What each role must leave in shared memory for its task to count as done.
+MUST = {
+    "researcher": "Write the requirements and open questions you found.",
+    "coder": "Write what you changed (kind change).",
+    "tester": 'Record your verdict as a memory with attribute "test-result" and value "pass" or "fail".',
+    "writer": "Write the release notes or docs themselves (kind doc), not a request to someone else.",
+    "deployer": "Record the ship decision (kind decision).",
+}
+
+NEW_WORK = ("new", "superseded", "contradiction")
+
+
+def _ship_blockers(store: MemoryStore) -> list[str]:
+    """Why the deployer must not ship: open conflicts, or no passing test verdict."""
+    out = [f"open conflict on {c['subject']}.{c['attribute']}" for c in store.conflicts()]
+    verdicts = store.query(
+        "MATCH (w:Agent {role:'tester'})-[:WROTE]->(m:Memory {attribute:'test-result', status:'active'}) "
+        "RETURN m.value AS v ORDER BY m.seq DESC LIMIT 1")
+    if not verdicts:
+        out.append("no test verdict from the tester")
+    elif str(verdicts[0]["v"]).strip().lower() != "pass":
+        out.append(f"tests did not pass (test-result = {verdicts[0]['v']})")
+    return out
+
 
 def run_live(store: MemoryStore, mission: str, llm, log: Callable[[str], None] = print) -> dict:
+    """Run the five-agent pipeline on an LLM. A task is completed only when its
+    agent added new work (not just restated memory), and the deployer only
+    ships when the tester recorded test-result = pass and no conflict is open.
+    Otherwise the task is handed back and the chain stops there, visibly."""
     for a in CREW:
         store.register_agent(a["name"], a["role"], a["color"])
     by_role = {a["role"]: a for a in CREW}
@@ -210,19 +243,32 @@ def run_live(store: MemoryStore, mission: str, llm, log: Callable[[str], None] =
         prev = [t["id"]]
     store.post("Nimbus", f"Mission: {mission}")
 
-    for role, tid in ids:
+    for i, (role, tid) in enumerate(ids):
         agent = by_role[role]
         name = agent["name"]
+        next_agent = by_role[ids[i + 1][0]]["name"] if i + 1 < len(ids) else "nobody (you are last)"
         claim = store.claim_task(name, tid)
         if not claim["ok"]:
             log(f"{name}: {claim['reason']}")
             continue
         task = next(t for t in store.tasks() if t["id"] == tid)
+
+        if role == "deployer":
+            blockers = _ship_blockers(store)
+            if blockers:
+                why = "; ".join(blockers)
+                log(f"\n== {name} ({role}) refuses to ship: {why}")
+                store.remember(name, f"Did not ship '{mission}': {why}", kind="decision", confidence=0.95, task=tid)
+                store.post(name, f"Not shipping: {why}.")
+                store.release_task(name, tid, why)
+                break
+
         recalled = store.recall(name, f"{mission} {task['title']}", k=8)
         inbox = store.inbox(name)
         conflicts = store.conflicts()
         ctx = {
             "task": task["title"],
+            "next_agent": next_agent,
             "shared_memory": [{k: r[k] for k in ("id", "author", "text", "subject", "attribute", "value", "confidence", "via")}
                               for r in recalled],
             "inbox_stale_beliefs": inbox,
@@ -233,29 +279,52 @@ def run_live(store: MemoryStore, mission: str, llm, log: Callable[[str], None] =
             log(f"   recall [{r['via']}] {r['author']}: {r['text'][:90]}")
         for a in inbox:
             log(f"   inbox: '{a['you_believed'][:60]}' is now '{a['now_true'][:60]}' ({a['updated_by']})")
-        try:
-            out = llm.chat_json(SYSTEM.format(**agent), json.dumps(ctx, default=str))
-        except Exception as e:  # keep the crew moving
-            log(f"   LLM error: {e}")
-            out = {"say": "I could not reach the model; handing off.", "memories": [], "handoff": "No new findings."}
-        new_ids = []
-        for m in (out.get("memories") or [])[:6]:
-            if not m.get("text"):
-                continue
-            r = store.remember(name, m["text"], kind=m.get("kind", "fact"), subject=m.get("subject"),
-                               attribute=m.get("attribute"), value=m.get("value"),
-                               confidence=m.get("confidence", 0.7), entities=m.get("entities") or [],
-                               evidence=[e for e in (m.get("evidence") or []) if str(e).startswith("m_")], task=tid)
-            new_ids.append(r["id"])
-            log(f"   + [{r['outcome']}] {m['text']}")
-        for rs in out.get("resolve") or []:
+
+        system = SYSTEM.format(must=MUST.get(role, ""), **agent)
+        user = json.dumps(ctx, default=str)
+        new_ids, progress, out = [], 0, {}
+        for attempt in range(2):                 # one retry if the reply adds nothing new
             try:
-                store.resolve(name, rs["winner"], rs["loser"], rs.get("reason", ""))
-                log(f"   resolved {rs['loser']} -> {rs['winner']}")
+                out = llm.chat_json(system, user)
             except Exception as e:
-                log(f"   resolve failed: {e}")
+                log(f"   LLM error: {e}")
+                out = {"say": "I could not reach the model.", "memories": [], "handoff": ""}
+            for m in (out.get("memories") or [])[:6]:
+                if not isinstance(m, dict) or not m.get("text"):
+                    continue
+                try:
+                    r = store.remember(name, m["text"], kind=m.get("kind", "fact"), subject=m.get("subject"),
+                                       attribute=m.get("attribute"), value=m.get("value"),
+                                       confidence=m.get("confidence", 0.7), entities=m.get("entities") or [],
+                                       evidence=[e for e in (m.get("evidence") or []) if str(e).startswith("m_")], task=tid)
+                except Exception as e:   # one malformed memory must not end the run
+                    log(f"   skipped a memory: {e}")
+                    continue
+                new_ids.append(r["id"])
+                progress += r["outcome"] in NEW_WORK
+                log(f"   + [{r['outcome']}] {m['text']}")
+            for rs in out.get("resolve") or []:
+                try:
+                    store.resolve(name, rs["winner"], rs["loser"], rs.get("reason", ""))
+                    progress += 1
+                    log(f"   resolved {rs['loser']} -> {rs['winner']}")
+                except Exception as e:
+                    log(f"   resolve failed: {e}")
+            if progress:
+                break
+            if attempt == 0:
+                log("   nothing new: asking once more")
+                user += ("\n\nYour reply added nothing new: every memory repeated shared memory or was missing. "
+                         "Do your own task now. " + MUST.get(role, ""))
         for a in inbox:
             store.ack(name, a["current_id"])
+
+        if not progress:
+            why = "no new work after a retry"
+            log(f"   {name} hands the task back: {why}")
+            store.post(name, f"I could not add anything new for '{task['title']}'; handing it back.")
+            store.release_task(name, tid, why)
+            break
         store.post(name, out.get("say") or "Done.", new_ids[:3])
         store.complete_task(name, tid, out.get("handoff") or "Done.", evidence=new_ids)
         log(f"   {name} > {out.get('say')}")

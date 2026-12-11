@@ -283,7 +283,8 @@ def create_app(store_path: str, token: str | None = None, host: str = "127.0.0.1
         if data.get("reset", True):
             _may_reset(request)
             store.reset()
-        return _start(lambda: run_live(store, mission, llm, log=lambda s: None), "live")
+        # keep the run's log in the server's console instead of discarding it
+        return _start(lambda: run_live(store, mission, llm, log=lambda s: print(s, flush=True)), "live")
 
     routes = [
         ("/", index, ["GET"]),

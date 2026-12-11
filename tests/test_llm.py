@@ -39,7 +39,10 @@ class Fake(BaseHTTPRequestHandler):
             "say": f"{name} here", "handoff": "next",
             "memories": [{"text": f"{name}: CSV export must escape commas", "subject": "csv-export", "attribute": "escaping",
                           "value": "rfc4180", "confidence": 0.8, "entities": ["csv-export"],
-                          "evidence": []}]}) + "\n```"
+                          "evidence": []},
+                         {"text": f"{name} did its own part", "kind": "change", "confidence": 0.6}]
+            + ([{"text": "CSV export tests pass", "kind": "test", "subject": "csv-export", "attribute": "test-result",
+                 "value": "pass", "confidence": 0.9}] if name == "Jelly" else [])}) + "\n```"
         if "Say OK" in req["messages"][1]["content"]:
             content = "OK"
         self._send(200, {"choices": [{"message": {"content": content}}]})
@@ -67,7 +70,7 @@ def test_check_and_live_run(fake, tmp_path):
         snap = run_live(s, "Add CSV export", llm, log=lambda *_: None)
     assert all(t["status"] == "done" for t in snap["tasks"])
     # 5 agents wrote the same fact: one memory, confirmed by the others
-    facts = [m for m in snap["memories"] if m["subject"] == "csv-export"]
+    facts = [m for m in snap["memories"] if m["attribute"] == "escaping"]
     assert len(facts) == 1 and facts[0]["confidence"] > 0.8
     assert SEEN[-1]["body"]["model"] == "meta-llama/Llama-3.3-70B-Instruct"
 

@@ -16,7 +16,7 @@ import urllib.request
 from pathlib import Path
 
 DEFAULT_BASE = "https://api.tokenfactory.nebius.com/v1/"
-DEFAULT_MODEL = "meta-llama/Llama-3.3-70B-Instruct"
+DEFAULT_MODEL = "deepseek-ai/DeepSeek-V4.1-Flash-1017"
 
 
 def load_env(path: str | os.PathLike | None = None):
@@ -73,7 +73,7 @@ class LLM:
                 return out["choices"][0]["message"]["content"] or ""
             except RuntimeError as e:          # 429 / 5xx: back off and retry
                 last = e
-                if not any(code in str(e) for code in ("429", "500", "502", "503", "504")):
+                if not any(code in str(e) for code in ("429", "500", "502", "503", "504", "529")):  # 529: provider overloaded
                     raise
             except (urllib.error.URLError, TimeoutError) as e:
                 last = e
@@ -82,6 +82,9 @@ class LLM:
 
     def chat_json(self, system: str, user: str, **kw) -> dict:
         sys_prompt = system + "\nRespond with ONE JSON object and nothing else."
+        # Room for a full reply: models that reason first can spend 1200 tokens
+        # before the JSON starts, which cut replies off mid-object (seen live).
+        kw.setdefault("max_tokens", 4000)
         for attempt in range(2):
             text = self.chat(sys_prompt, user, **kw)
             text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)

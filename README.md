@@ -19,7 +19,7 @@ A crew of agents reads and writes one graph stored in a single [Relate](https://
 | **Ask the committed store why it shipped** | `python -m agentos why m_032ebedc56` |
 | **Travel back in time** | `python -m agentos at Sprout 28` shows what Sprout believed at moment 28 and what was already outdated |
 | **Watch two agents in separate processes share memory over MCP** | `python examples/two_agents.py` |
-| **Check the numbers** | `python -m pytest -q` (51 tests) and `python bench/benchmark.py` |
+| **Check the numbers** | `python -m pytest -q` (54 tests) and `python bench/benchmark.py` |
 
 Three Cypher queries to paste (CLI `python -m agentos cypher "…"`, or the in-browser console):
 
@@ -223,7 +223,7 @@ Tools: `register_agent, remember, recall, inbox, ack, conflicts, resolve, why, b
 **Tests:**
 
 ```bash
-python -m pytest -q          # 51 tests: memory logic, time travel, races, persistence, data guard,
+python -m pytest -q          # 54 tests: memory logic, time travel, races, persistence, data guard,
                              # input limits, read-only cypher, cross-site / host / token checks,
                              # Nebius client against a fake API (retry, JSON repair, key never leaked),
                              # Neo4j Cypher export round trip

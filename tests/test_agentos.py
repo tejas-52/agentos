@@ -96,14 +96,25 @@ def test_persists_to_single_file(tmp_path):
 
 
 class FakeLLM:
+    """Each agent repeats one shared fact and adds one of its own; the tester
+    records a verdict. `lazy` agents only repeat the shared fact."""
     model = "fake"
     available = True
 
+    def __init__(self, verdict="pass", lazy=()):
+        self.verdict, self.lazy, self.calls = verdict, set(lazy), 0
+
     def chat_json(self, system, user, **kw):
+        self.calls += 1
         name = system.split(",")[0].replace("You are ", "")
-        return {"say": f"{name} done", "handoff": "next",
-                "memories": [{"text": f"{name} found the export uses UTF-8", "subject": "export", "attribute": "encoding",
-                              "value": "utf-8", "confidence": 0.8, "entities": ["csv-export"]}]}
+        mems = [{"text": f"{name} found the export uses UTF-8", "subject": "export", "attribute": "encoding",
+                 "value": "utf-8", "confidence": 0.8, "entities": ["csv-export"]}]
+        if name not in self.lazy:
+            mems.append({"text": f"{name} did its own part of the CSV export", "kind": "change", "confidence": 0.6})
+            if name == "Jelly" and self.verdict:
+                mems.append({"text": f"CSV export tests: {self.verdict}", "kind": "test", "subject": "csv-export",
+                             "attribute": "test-result", "value": self.verdict, "confidence": 0.9})
+        return {"say": f"{name} done", "handoff": "next", "memories": mems}
 
 
 def test_live_loop_with_fake_llm(tmp_path):
@@ -111,6 +122,24 @@ def test_live_loop_with_fake_llm(tmp_path):
         snap = run_live(s, "Add CSV export", FakeLLM(), log=lambda *_: None)
     assert all(t["status"] == "done" for t in snap["tasks"])
     assert snap["stats"]["active"] >= 1
+
+
+@pytest.mark.parametrize("verdict, reason", [("fail", "tests did not pass"), (None, "no test verdict")])
+def test_live_deployer_will_not_ship_without_a_pass(tmp_path, verdict, reason):
+    with MemoryStore(str(tmp_path / "l.rl")) as s:
+        snap = run_live(s, "Add CSV export", FakeLLM(verdict=verdict), log=lambda *_: None)
+    status = {t["title"].split(":")[0]: t["status"] for t in snap["tasks"]}
+    assert status["Test"] == "done" and status["Ship"] == "open"
+    assert any(reason in m["text"] for m in snap["memories"] if m["author"] == "Nimbus" and m["kind"] == "decision")
+
+
+def test_live_agent_that_only_repeats_hands_the_task_back(tmp_path):
+    llm = FakeLLM(lazy={"Sprout"})
+    with MemoryStore(str(tmp_path / "l.rl")) as s:
+        snap = run_live(s, "Add CSV export", llm, log=lambda *_: None)
+    status = {t["title"].split(":")[0]: t["status"] for t in snap["tasks"]}
+    assert status["Test"] == "done" and status["Document"] == "open" and status["Ship"] == "open"
+    assert llm.calls == 3 + 2            # researcher, coder, tester once; writer twice (one retry); deployer never
 
 
 def test_time_travel_and_needs_review(mem):
