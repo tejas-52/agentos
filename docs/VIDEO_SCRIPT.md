@@ -1,9 +1,10 @@
 # Demo video script (1:55)
 
 Setup before recording (1440×900 window):
-- Run `python -m agentos serve`, then open `http://127.0.0.1:8765/?pace=2.5` (`pace` = seconds per story beat).
+- Run `python -m agentos serve` (not `--no-reset`: the demo button needs to rebuild the store), then open `http://127.0.0.1:8765/?pace=2.5` (`pace` = seconds per story beat).
+- After recording, stop the server and run `git checkout data/agentos.rl`: the button rebuilds the store with new memory ids, and the README's `why m_032ebedc56` needs the committed one.
 - Keep a terminal open in the repo folder.
-- If your Nebius key works, run the live mission beforehand (see the end) so the transcript exists.
+- If your Nebius key works, run the live mission beforehand (see the end) so the transcript exists. It takes about 2 minutes on DeepSeek V4.1 Flash, and Nebius is sometimes overloaded, so don't leave it to the last minute.
 
 | Time | On screen | Voiceover |
 |---|---|---|
@@ -18,7 +19,9 @@ Setup before recording (1440×900 window):
 | 1:35–1:47 | Terminal: `python examples/two_agents.py`. | "Agents in separate processes share it over MCP. Bo corrects Ada, Ada is told, and only one of them wins the task. Claude Code and Cursor connect the same way." |
 | 1:47–1:55 | Show `data/agentos.rl` in the file tree, then back to the hero. | "All of it lives in one Relate file you can commit, inspect or push to Neo4j. AgentOS: your agents, finally on the same page." |
 
-**With a working Nebius key:** swap 1:35–1:47 for the live run. Type a mission on the board and press **Run live on Nebius**, or show `docs/live-run.md`. Say: "Here the same crew thinks with a real model on Nebius Token Factory, and AgentOS decides whether each fact it writes is new, confirms, replaces or contradicts what the crew knows."
+**With a working Nebius key:** swap 1:35–1:47 for the live run. Type a mission on the board and press **Run live on Nebius**, or show `docs/live-run.md`. Say: "Here the same crew thinks with a real model on Nebius Token Factory, and AgentOS decides whether each fact it writes is new, confirms, replaces or contradicts what the crew knows. And it won't let them fake it: an agent that only repeats what's already known gets its task handed back, and Nimbus refuses to ship until the tester records a pass."
+
+If the run ends with **"Not shipping: tests did not pass"**, show it: that line is the feature, not a failure.
 
 Live run command:
 ```bash
