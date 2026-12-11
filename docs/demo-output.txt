@@ -1,0 +1,47 @@
+
+== 1. Mission and task graph
+  Nimbus > Mission: ship dark mode for the Acme web app. Five tasks, wired with DEPENDS_ON.
+
+== 2. Mochi researches
+   Mochi > Research is in shared memory. Build on prefers-color-scheme + design tokens.
+
+== 3. Sprout pre-reads and drafts the release notes
+  Sprout > Drafted the release notes from Mochi's research.
+
+== 4. Race: Pixel and Jelly both grab 'Implement' at the same instant
+   Jelly > Claimed 'Implement the dark theme'.
+   Pixel > Claim rejected: already claimed by Jelly. Moving on, no duplicate work.
+   Jelly > Actually this is Pixel's job. Released the task; Pixel has it now.
+
+== 5. Pixel recalls: memory found by meaning AND by graph
+         recall [vector                    ] 0.55  Dark mode should follow the OS setting via prefers-color-scheme, mapped onto the design-tokens
+         recall [vector                    ] 0.54  Release notes draft: dark mode colours come from theme.css
+         recall [vector                    ] 0.54  Colour design tokens live in theme.css
+         recall [graph:prefers-color-scheme] 0.30  Research done: build on prefers-color-scheme and the design tokens.
+         recall [graph:dark-mode           ] 0.30  38% of support tickets this quarter ask for dark mode, mostly from night-shift users
+
+== 6. Pixel finds the tokens moved: SUPERSEDES
+   Pixel > Heads up: tokens moved to tokens.json. Old belief superseded.
+         inbox[Sprout] you believed 'Colour design tokens live in theme.css' -> now 'Design tokens moved from theme.css to tokens.json in the v3 refactor' (Pixel)
+         inbox[Mochi] you believed 'Colour design tokens live in theme.css' -> now 'Design tokens moved from theme.css to tokens.json in the v3 refactor' (Pixel)
+         NEEDS REVIEW (Sprout): 'Release notes draft: dark mode colours come from theme.css' rests on replaced fact 'Colour design tokens live in theme.css'
+
+== 7. Jelly tests and disagrees about Safari: CONTRADICTS
+         CONFLICT safari.min-version: Jelly says 15 vs Mochi says 16
+   Jelly > I disagree with Mochi on minimum Safari. Flagged as a conflict.
+
+== 8. Nimbus refuses to ship on an open conflict; Mochi resolves it with evidence
+  Nimbus > Ship check: 1 open conflict(s). Not shipping until resolved.
+   Mochi > Jelly was right: minimum is Safari 15. Resolved, with evidence attached.
+
+== 9. Sprout writes release notes and catches up on stale beliefs
+  Sprout > My draft was flagged for review: it rested on theme.css. Rewrote the notes from tokens.json.
+
+== 10. Nimbus ships, tries to save credentials, and can explain why
+         data guard redacted ['api_key', 'email', 'phone']: Deploy runbook: use access key [REDACTED:api_key] and page on-call at [REDACTED:email] or [REDACTED:phone]
+  Nimbus > Tried to save the deploy credentials. AgentOS redacted them before they reached shared memory.
+  Nimbus > Fixed, tested and shipped. Ask me why and I'll show you the graph.
+         why(m_032ebedc56): Sprout: Release notes: dark mode follows your OS <- Jelly: All dark-mode screens pass WCAG AA contr <- Jelly: Test matrix says Safari 15.4 still has 9 <- Pixel: Dark theme implemented as a [data-theme= <- Mochi: 38% of support tickets this quarter ask 
+
+Store: /home/claude/agentos/data/agentos.rl
+Stats: {"agents": 5, "memories": 18, "active": 15, "superseded": 3, "entities": 21, "open_conflicts": 0, "stale_alerts": 3, "redactions": 3, "needs_review": 0}

@@ -1,0 +1,18 @@
+[project]
+name = "agentos-relate"
+version = "0.1.0"
+description = "AgentOS: shared graph memory for crews of AI agents, stored in Relate"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+dependencies = ["relate-db>=1.6,<2", "mcp>=2.0,<3", "uvicorn>=0.30"]
+
+[project.scripts]
+agentos = "agentos.cli:main"
+
+[tool.setuptools]
+packages = ["agentos"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

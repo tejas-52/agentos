@@ -1,0 +1,104 @@
+{
+  "correctness": {
+    "private": {
+      "correct_pct": 24.4,
+      "unknown_pct": 66.2,
+      "stale_on_corrected_pct": 18.5,
+      "misled_on_disputed_pct": 17.6,
+      "disagreements_flagged_pct": 0.0,
+      "n_things": 160,
+      "n_corrected": 65,
+      "n_disputed": 17,
+      "stale_alerts_delivered_pct": 0.0
+    },
+    "shared": {
+      "correct_pct": 59.4,
+      "unknown_pct": 0.0,
+      "stale_on_corrected_pct": 100.0,
+      "misled_on_disputed_pct": 0.0,
+      "disagreements_flagged_pct": 0.0,
+      "n_things": 160,
+      "n_corrected": 65,
+      "n_disputed": 17,
+      "stale_alerts_delivered_pct": 0.0
+    },
+    "shared+newest": {
+      "correct_pct": 89.4,
+      "unknown_pct": 0.0,
+      "stale_on_corrected_pct": 0.0,
+      "misled_on_disputed_pct": 100.0,
+      "disagreements_flagged_pct": 0.0,
+      "n_things": 160,
+      "n_corrected": 65,
+      "n_disputed": 17,
+      "stale_alerts_delivered_pct": 0.0
+    },
+    "shared+best": {
+      "correct_pct": 100.0,
+      "unknown_pct": 0.0,
+      "stale_on_corrected_pct": 0.0,
+      "misled_on_disputed_pct": 0.0,
+      "disagreements_flagged_pct": 0.0,
+      "n_things": 160,
+      "n_corrected": 65,
+      "n_disputed": 17,
+      "stale_alerts_delivered_pct": 0.0
+    },
+    "agentos": {
+      "correct_pct": 100.0,
+      "unknown_pct": 0.0,
+      "stale_on_corrected_pct": 0.0,
+      "misled_on_disputed_pct": 0.0,
+      "disagreements_flagged_pct": 100.0,
+      "n_things": 160,
+      "n_corrected": 65,
+      "n_disputed": 17,
+      "stale_alerts_delivered_pct": 100.0,
+      "stale_alerts_needed": 35
+    }
+  },
+  "races": {
+    "rounds": 200,
+    "agents_per_round": 8,
+    "naive_duplicate_claims": 1400,
+    "agentos_duplicate_claims": 0
+  },
+  "performance": [
+    {
+      "memories": 1000,
+      "superseded": 1,
+      "open_conflicts": 1,
+      "write_p50_ms": 5.96,
+      "write_p95_ms": 8.04,
+      "writes_per_s": 164.8,
+      "recall_p50_ms": 27.11,
+      "recall_p95_ms": 31.91,
+      "inbox_p50_ms": 0.48,
+      "reopen_ms": 38.3,
+      "file_bytes": 4001792,
+      "bytes_per_memory": 4002
+    },
+    {
+      "memories": 5000,
+      "superseded": 97,
+      "open_conflicts": 78,
+      "write_p50_ms": 10.74,
+      "write_p95_ms": 17.59,
+      "writes_per_s": 91.4,
+      "recall_p50_ms": 99.33,
+      "recall_p95_ms": 113.39,
+      "inbox_p50_ms": 1.07,
+      "reopen_ms": 158.9,
+      "file_bytes": 18255872,
+      "bytes_per_memory": 3651
+    }
+  ],
+  "env": {
+    "python": "3.13.18",
+    "platform": "Linux-6.18.44-fc-v1523-x86_64-with-glibc2.39",
+    "relate_db": "1.6.0",
+    "cpus": 2,
+    "embedder": "local hashing, 256 dims",
+    "seed": 7
+  }
+}

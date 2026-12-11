@@ -1,0 +1,1433 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="agentos-token" content="">
+<meta name="agentos-server" content="">
+<title>AgentOS — shared memory for AI agents, on Relate</title>
+<meta name="description" content="AgentOS gives a crew of AI agents one shared memory graph, stored in a single Relate file. Updates replace old facts, readers get told, disagreements get flagged.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --lime:#CDFB2F; --lime-2:#B4E412; --lime-deep:#6E9A00;
+  --paper:#F3F2ED; --white:#FFFFFF;
+  --ink:#151515; --ink-2:#45453F; --ink-3:#77776F; --ink-4:#A9A9A0;
+  --line:rgba(21,21,21,.12); --line-2:rgba(21,21,21,.22);
+  --ghost:#D4D3C8;
+  --mochi:#F7B39B; --pixel:#4F5BF5; --jelly:#FF6F91; --sprout:#7CCB4E; --nimbus:#8CC4FF;
+  --alarm:#FF4D6D;
+  --ease:cubic-bezier(.2,.7,.1,1);
+  --spring:cubic-bezier(.34,1.56,.64,1);
+  --display:"Bricolage Grotesque","Arial Black","Helvetica Neue",Arial,sans-serif;
+  --body:"Figtree","Helvetica Neue",Arial,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;overflow-x:clip}
+body{margin:0;background:var(--lime);color:var(--ink);font:400 16px/1.55 var(--body);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+a{color:inherit}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px;border-radius:8px}
+.wrap{width:min(1180px,calc(100% - 32px));margin:0 auto}
+
+/* ---------- buttons ---------- */
+.btn{display:inline-flex;align-items:center;gap:.5em;border:0;cursor:pointer;text-decoration:none;
+  font:600 15px/1 var(--body);padding:14px 22px;border-radius:999px;transition:transform .25s var(--spring),background .2s}
+.btn:hover{transform:translateY(-2px)}
+.btn:active{transform:translateY(0) scale(.97)}
+.btn-lime{background:var(--lime);color:var(--ink);box-shadow:inset 0 0 0 1.5px rgba(0,0,0,.06)}
+.btn-ink{background:var(--ink);color:#fff}
+.btn-ghost{background:#fff;box-shadow:inset 0 0 0 1px var(--line-2)}
+.btn[disabled]{opacity:.45;cursor:not-allowed;transform:none}
+.btn-sm{padding:10px 16px;font-size:14px}
+
+/* ---------- HERO ---------- */
+.hero{--winH:clamp(620px,calc(100svh - 200px),900px);--mS:clamp(64px,12.5vw,190px);position:relative;height:calc(56px + var(--winH) + var(--mS) * .62 + 28px);padding-top:56px;isolation:isolate}
+.sticker{position:absolute;right:max(16px,calc(50% - 600px));top:22px;z-index:20;background:var(--ink);color:var(--lime);
+  font:800 clamp(18px,2.2vw,30px)/1 var(--display);letter-spacing:-.02em;padding:14px 22px;border-radius:14px;
+  transform:rotate(3deg);box-shadow:0 10px 0 -2px rgba(0,0,0,.12)}
+.window{position:relative;width:min(1180px,calc(100% - 32px));margin:0 auto;height:var(--winH);
+  background:var(--paper);border:3px solid var(--ink);border-radius:30px;overflow:hidden;box-shadow:0 30px 60px -30px rgba(40,60,0,.45)}
+.chrome{position:relative;z-index:6;height:50px;display:flex;align-items:center;gap:8px;padding:0 20px;border-bottom:1px solid var(--line);background:var(--paper)}
+.chrome i{width:11px;height:11px;border-radius:50%;background:#DCDBD3}
+.chrome .url{position:absolute;left:50%;transform:translateX(-50%);font:500 14px/1 var(--body);color:var(--ink-2);
+  background:#E8E7E0;padding:8px 20px;border-radius:999px}
+.stage{position:absolute;inset:50px 0 0;isolation:isolate}
+.fan{position:absolute;inset:0;width:100%;height:100%;z-index:1;transition:opacity 1.2s var(--ease)}
+.hero.is-revealed .fan{opacity:.5}
+.ghost-word{position:absolute;left:0;right:0;top:12%;z-index:3;text-align:center;pointer-events:none;user-select:none;
+  font:800 clamp(90px,16.5vw,250px)/.8 var(--display);letter-spacing:.01em;color:var(--ghost);
+  mix-blend-mode:darken;opacity:0;
+  -webkit-mask-image:linear-gradient(180deg,#000 0%,#000 78%,rgba(0,0,0,.6) 92%,rgba(0,0,0,.35) 100%);
+          mask-image:linear-gradient(180deg,#000 0%,#000 78%,rgba(0,0,0,.6) 92%,rgba(0,0,0,.35) 100%);
+  transition:opacity 1.6s var(--ease),letter-spacing 2.4s var(--ease)}
+.hero.is-playing .ghost-word{opacity:1;letter-spacing:-.04em}
+.hero.is-fanned .ghost-word{opacity:0;transition:opacity 1.4s var(--ease)}
+.veil{position:absolute;inset:0;z-index:4;pointer-events:none;opacity:0;transition:opacity 1.2s var(--ease);
+  background:
+    radial-gradient(ellipse 52% 46% at 50% 40%, color-mix(in srgb,var(--paper) 94%,transparent) 0%, color-mix(in srgb,var(--paper) 70%,transparent) 55%, transparent 100%),
+    linear-gradient(180deg, color-mix(in srgb,var(--paper) 85%,transparent) 0%, transparent 16%)}
+.hero.is-revealed .veil{opacity:1}
+
+/* reveal choreography */
+.rv{opacity:0;transform:translateY(18px);filter:blur(6px);
+  transition:opacity .9s var(--ease),transform .9s var(--ease),filter .9s var(--ease);transition-delay:calc(var(--d,0) * 90ms)}
+.hero.is-revealed .rv{opacity:1;transform:none;filter:none}
+
+.nav{position:absolute;z-index:5;top:0;left:0;right:0;height:74px;display:flex;align-items:center;justify-content:space-between;padding:0 32px}
+.logo{display:flex;align-items:center;gap:10px;font:800 22px/1 var(--display);letter-spacing:-.03em;text-decoration:none}
+.logo-mark{width:26px;height:26px;border-radius:8px;background:var(--ink);display:grid;place-items:center}
+.logo-mark b{width:12px;height:12px;border-radius:50%;background:var(--lime);box-shadow:0 0 0 3px var(--ink),0 0 0 4.5px var(--lime)}
+.nav-links{display:flex;gap:30px;font:500 15px/1 var(--body);color:var(--ink-2)}
+.nav-links a{text-decoration:none}
+.nav-links a:hover{color:var(--ink)}
+.nav-cta{display:flex;gap:10px}
+
+.copy{position:absolute;z-index:5;left:0;right:0;top:82px;text-align:center;padding:0 24px}
+.pill{display:inline-flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:999px;padding:6px 16px 6px 6px;font:500 14px/1 var(--body)}
+.pill b{font:500 11px/1 var(--mono);background:var(--lime);border-radius:999px;padding:6px 10px;letter-spacing:.06em}
+.hero h1{margin:24px auto 0;max-width:15ch;font:800 clamp(44px,5.8vw,86px)/.92 var(--display);letter-spacing:-.055em}
+.hl{position:relative;display:inline-block;padding:0 .12em;isolation:isolate;white-space:nowrap}
+.hl::before{content:"";position:absolute;inset:.06em -.02em -.04em;background:var(--lime);border-radius:.08em;z-index:-1;
+  transform:scaleX(0);transform-origin:left;transition:transform 1s var(--ease) .75s}
+.hero.is-revealed .hl::before,.hl.on::before{transform:scaleX(1)}
+.lede{max-width:620px;margin:20px auto 0;font-size:18px;line-height:1.5;color:var(--ink-2)}
+.actions{display:flex;gap:12px;justify-content:center;margin-top:28px;flex-wrap:wrap}
+
+.room{position:absolute;z-index:2;left:50%;bottom:-60px;width:min(860px,calc(100% - 48px));height:230px;transform:translateX(-50%) translateY(18px);
+  background:#fff;border:1px solid var(--line);border-radius:22px;box-shadow:0 20px 50px -30px rgba(0,0,0,.35)}
+.hero.is-revealed .room{transform:translateX(-50%)}
+.room-head{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line);font:600 14px/1 var(--body)}
+.room-head .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#2FCB6B;margin-right:8px;box-shadow:0 0 0 0 rgba(47,203,107,.5);animation:ping 2s infinite}
+.room-head small{font:500 11px/1 var(--mono);color:var(--ink-3);letter-spacing:.08em}
+.room-body{padding:14px 18px;display:flex;flex-direction:column;gap:10px;font-size:14px}
+.room-line{display:flex;gap:10px;align-items:flex-start;opacity:0;transform:translateY(6px);transition:all .5s var(--ease)}
+.room-line.on{opacity:1;transform:none}
+.room-line .av{flex:0 0 24px;height:24px}
+.room-line b{font-weight:700;margin-right:6px}
+@keyframes ping{0%{box-shadow:0 0 0 0 rgba(47,203,107,.55)}80%,100%{box-shadow:0 0 0 8px rgba(47,203,107,0)}}
+
+.crew-line{position:absolute;z-index:8;left:50%;top:calc(56px + var(--winH) - var(--mS) * .46);transform:translateX(-50%);width:min(1240px,100%);display:flex;justify-content:space-between;align-items:flex-end;padding:0 12px;pointer-events:none}
+.mascot{position:relative;width:var(--mS);aspect-ratio:1;opacity:0;pointer-events:auto}
+.mascot svg{width:100%;height:100%;overflow:visible;display:block}
+.mascot .bob{transform-origin:50% 100%}
+.landed .bob{animation:bob 3.2s ease-in-out infinite;animation-delay:var(--bd,0s)}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px) rotate(.6deg)}}
+.mascot .shadow{position:absolute;left:18%;right:18%;bottom:-4%;height:9%;border-radius:50%;background:rgba(60,80,0,.28);filter:blur(5px);opacity:0;transition:opacity .4s}
+.mascot.landed .shadow{opacity:1}
+.mascot .eyes{transform-box:fill-box;transform-origin:center;animation:blink 5.5s infinite;animation-delay:var(--bk,0s)}
+@keyframes blink{0%,94%,100%{transform:scaleY(1)}96%{transform:scaleY(.15)}}
+
+.bubble{position:absolute;z-index:9;left:0;bottom:0;background:#fff;border-radius:18px;padding:14px 20px;font:600 clamp(15px,1.6vw,22px)/1.25 var(--body);
+  box-shadow:0 14px 30px -12px rgba(0,0,0,.28);white-space:nowrap;opacity:0;transform:translate(-50%,10px) scale(.9);
+  transition:opacity .35s var(--ease),transform .45s var(--spring),left .6s var(--ease),bottom .6s var(--ease);pointer-events:none}
+.bubble.on{opacity:1;transform:translate(-50%,0) scale(1)}
+.bubble::after{content:"";position:absolute;left:50%;bottom:-8px;width:16px;height:16px;background:#fff;transform:translateX(-50%) rotate(45deg);border-radius:3px}
+.spark{position:absolute;z-index:9;width:26px;height:26px;pointer-events:none;opacity:0}
+.spark.on{animation:spark 1.6s var(--ease) forwards}
+@keyframes spark{0%{opacity:0;transform:scale(0) rotate(-40deg)}30%{opacity:1;transform:scale(1.15) rotate(10deg)}100%{opacity:0;transform:scale(.6) translateY(-30px) rotate(30deg)}}
+
+.replay{position:absolute;z-index:10;left:max(16px,calc(50% - 590px));top:9px;display:none;padding:8px 14px;font-size:13px}
+.hero.is-revealed .replay{display:inline-flex}
+.play-intro{display:none}
+
+/* ---------- SECTIONS ---------- */
+.sheet{background:var(--paper);border-radius:40px 40px 0 0;margin-top:-40px;position:relative;z-index:2}
+section.block{padding:110px 0}
+.kicker{display:inline-flex;align-items:center;gap:8px;font:500 12px/1 var(--mono);color:var(--ink-3);letter-spacing:.04em}
+.kicker::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--lime-2);box-shadow:0 0 0 2px var(--ink)}
+h2{font:800 clamp(38px,5vw,72px)/.95 var(--display);letter-spacing:-.05em;margin:16px 0 0;max-width:18ch}
+.sub{max-width:58ch;color:var(--ink-2);font-size:18px;margin:18px 0 0}
+
+/* crew */
+.crew-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-top:48px}
+.crew-card{background:#fff;border:1px solid var(--line);border-radius:24px;padding:18px 18px 22px;position:relative;overflow:hidden}
+.crew-card .mini{width:100%;aspect-ratio:1.15;border-radius:18px;display:grid;place-items:center;background:var(--tint)}
+.crew-card .mini svg{width:66%;overflow:visible}
+.crew-card:hover .mini .bob{animation:hop .6s var(--spring)}
+@keyframes hop{0%{transform:none}40%{transform:translateY(-14px) scale(1.04,.96)}100%{transform:none}}
+.crew-card h3{font:800 26px/1 var(--display);letter-spacing:-.04em;margin:16px 0 4px}
+.crew-card .role{font:500 12px/1 var(--mono);color:var(--ink-3)}
+.crew-card p{margin:12px 0 0;font-size:14.5px;color:var(--ink-2)}
+
+/* app */
+#app{background:var(--ink);color:#fff;border-radius:40px;margin:0 16px}
+#app h2{color:#fff}
+#app .sub{color:#C9C9C0}
+#app .kicker{color:#A9A9A0}
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:36px}
+.status{display:inline-flex;align-items:center;gap:8px;font:500 12px/1 var(--mono);color:#D8D8CF;background:#262624;border-radius:999px;padding:10px 14px}
+.status i{width:8px;height:8px;border-radius:50%;background:#888}
+.status.live i{background:#2FCB6B;animation:ping 2s infinite}
+.mission{flex:1 1 280px;display:flex;background:#262624;border-radius:999px;padding:4px 4px 4px 18px;align-items:center;min-width:0}
+.mission input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:#fff;font-size:14.5px}
+.mission input::placeholder{color:#8A8A83}
+.stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-top:18px}
+.stat{background:#1F1F1D;border-radius:18px;padding:16px 18px}
+.stat b{display:block;font:800 34px/1 var(--display);letter-spacing:-.04em;transition:color .4s}
+.stat span{font-size:13px;color:#A9A9A0}
+.stat.flash b{color:var(--lime)}
+.board{display:grid;grid-template-columns:300px 1fr 330px;gap:12px;margin-top:12px;height:640px}
+.panel{background:#1F1F1D;border-radius:22px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.panel-head{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid rgba(255,255,255,.07);font:600 14px/1 var(--body)}
+.panel-head small{font:500 11px/1 var(--mono);color:#8A8A83}
+.feed{flex:1;overflow:auto;padding:12px 14px;display:flex;flex-direction:column;gap:12px;scroll-behavior:smooth}
+.msg{display:flex;gap:10px;animation:msgin .5s var(--ease) both}
+@keyframes msgin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.msg .av{flex:0 0 30px;height:30px}
+.msg .who{font-weight:700;font-size:13.5px}
+.msg .txt{font-size:14px;color:#E4E4DC;line-height:1.45}
+.chip{display:inline-block;font:500 11px/1 var(--mono);background:#2E2E2B;color:#D6FF6A;border-radius:6px;padding:4px 6px;margin:6px 4px 0 0;cursor:pointer;border:0}
+.chip:hover{background:#3A3A36}
+.ask{display:flex;gap:8px;padding:10px;border-top:1px solid rgba(255,255,255,.07)}
+.ask input{flex:1;min-width:0;background:#2A2A27;border:0;border-radius:999px;padding:12px 16px;color:#fff;outline:0;font-size:14px}
+.ask input:focus{box-shadow:0 0 0 2px var(--lime)}
+.graph-wrap{position:relative;background:#F3F2ED;color:var(--ink)}
+.graph-wrap canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab}
+.legend{position:absolute;left:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:6px 12px;font:500 11px/1 var(--mono);color:var(--ink-2);background:rgba(255,255,255,.85);padding:10px 12px;border-radius:12px;max-width:calc(100% - 24px)}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%}
+.legend .ln{width:18px;height:0;border-top:2px solid var(--ink);border-radius:0}
+.legend .ln.dash{border-top:2px dashed var(--alarm)}
+.legend .ln.ev{border-top:2px solid var(--lime-deep)}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:#fff;font-size:13px;line-height:1.35;padding:9px 12px;border-radius:12px;max-width:260px;opacity:0;transition:opacity .15s;z-index:3}
+.graph-note{position:absolute;right:12px;top:12px;font:500 11px/1 var(--mono);color:var(--ink-3);background:rgba(255,255,255,.85);padding:8px 10px;border-radius:10px}
+.tabs{display:flex;gap:4px;padding:8px;border-bottom:1px solid rgba(255,255,255,.07)}
+.tabs button{flex:1;border:0;background:transparent;color:#A9A9A0;border-radius:10px;padding:9px 6px;font-size:13px;font-weight:600;cursor:pointer;position:relative}
+.tabs button[aria-selected=true]{background:#2E2E2B;color:#fff}
+.tabs .badge{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--alarm);color:#fff;font:600 11px/1 var(--body);margin-left:4px}
+.tabs .badge:empty,.tabs .badge[data-n="0"]{display:none}
+.side{flex:1;overflow:auto;padding:12px 14px}
+.task{display:grid;grid-template-columns:22px 1fr;gap:10px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06);font-size:14px}
+.task .st{width:18px;height:18px;border-radius:50%;border:2px solid #5A5A55;margin-top:2px;transition:all .4s var(--spring)}
+.task.claimed .st{border-color:var(--lime);background:radial-gradient(var(--lime) 35%,transparent 40%)}
+.task.done .st{border-color:var(--lime);background:var(--lime);box-shadow:inset 0 0 0 3px #1F1F1D}
+.task small{display:block;color:#8A8A83;font:500 11px/1.4 var(--mono);margin-top:3px}
+.card{background:#2A2A27;border-radius:16px;padding:14px;margin-bottom:10px;font-size:14px;animation:msgin .5s var(--ease) both}
+.card.alarm{box-shadow:inset 0 0 0 1.5px var(--alarm)}
+.card .vs{display:grid;gap:8px}
+.card .vs div{background:#1F1F1D;border-radius:10px;padding:9px 10px}
+.card b{font-weight:700}
+.card small{color:#A9A9A0;font:500 11px/1.4 var(--mono)}
+.empty{color:#8A8A83;font-size:14px;padding:8px 2px}
+.red{background:#FF4D6D;color:#fff;border-radius:5px;padding:1px 5px;font:500 11.5px/1.4 var(--mono)}
+.why h4{font:800 22px/1.05 var(--display);letter-spacing:-.03em;margin:4px 0 10px}
+.why .row{margin-top:14px}
+.why .row > small{display:block;font:500 11px/1 var(--mono);color:#8A8A83;margin-bottom:6px}
+.why ul{margin:0;padding:0;list-style:none;display:grid;gap:6px}
+.why li{background:#2A2A27;border-radius:10px;padding:8px 10px;font-size:13.5px;cursor:pointer}
+.why li:hover{background:#34342F}
+.via{display:inline-block;font:500 10.5px/1 var(--mono);border-radius:6px;padding:4px 6px;margin-right:6px;background:#2E2E2B;color:#D6FF6A}
+.via.graph{background:#2F2A45;color:#B9BEFF}
+.via.entity{background:#3C2A31;color:#FFB1C3}
+
+
+.timebar{display:flex;align-items:center;gap:12px;margin-top:12px;background:#1F1F1D;border-radius:18px;padding:12px 16px}
+.timebar input[type=range]{flex:1;accent-color:var(--lime);height:28px;min-width:0}
+.timebar .play{width:40px;height:40px;border-radius:50%;border:0;background:var(--lime);color:var(--ink);cursor:pointer;display:grid;place-items:center;flex:none}
+.timebar .now{border:0;background:#2E2E2B;color:#fff;border-radius:999px;padding:9px 14px;font-size:13px;font-weight:600;cursor:pointer;flex:none}
+.timebar .now[aria-pressed=true]{background:var(--lime);color:var(--ink)}
+.tlabel{flex:0 1 360px;min-width:0;font-size:13px;color:#C9C9C0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tlabel b{color:#fff;font-weight:700}
+.tlabel i{font-style:normal;font:500 11px/1 var(--mono);color:#8A8A83;margin-right:6px}
+@media (max-width:700px){.timebar{flex-wrap:wrap}.tlabel{flex-basis:100%;order:3}}
+
+/* in-browser Relate console */
+.console{margin-top:12px;background:#1F1F1D;border-radius:22px;padding:22px}
+.console h3{font:800 28px/1 var(--display);letter-spacing:-.04em;margin:0;color:#fff}
+.console p{margin:8px 0 0;color:#C9C9C0;font-size:15px;max-width:62ch}
+.presets{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.presets button{border:0;background:#2E2E2B;color:#E4E4DC;border-radius:999px;padding:9px 14px;font-size:13px;font-weight:600;cursor:pointer}
+.presets button:hover,.presets button[aria-pressed=true]{background:var(--lime);color:var(--ink)}
+.cy{display:flex;gap:10px;margin-top:12px;align-items:stretch}
+.cy textarea{flex:1;min-width:0;min-height:96px;resize:vertical;background:#141413;color:#EDEDE5;border:1px solid #333330;border-radius:14px;padding:12px 14px;font:400 13.5px/1.55 var(--mono);outline:0}
+.cy textarea:focus{border-color:var(--lime)}
+.engine{font:500 12px/1.4 var(--mono);color:#8A8A83;margin-top:10px}
+.engine b{color:var(--lime);font-weight:500}
+.results{margin-top:12px;overflow:auto;max-height:340px;border-radius:14px;background:#141413}
+.results table{width:100%;border-collapse:collapse;font-size:13.5px;color:#E4E4DC}
+.results th{position:sticky;top:0;background:#262624;text-align:left;font:500 12px/1 var(--mono);color:#A9A9A0;padding:10px 12px}
+.results td{padding:9px 12px;border-top:1px solid #262624;vertical-align:top}
+.results .err{padding:14px;color:#FF8FA3;font:500 13px/1.5 var(--mono)}
+@media (max-width:700px){.cy{flex-direction:column}}
+
+/* how */
+.how-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:48px}
+@media (max-width:1100px){.how-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.how{min-width:0;background:#fff;border:1px solid var(--line);border-radius:24px;padding:24px;display:flex;flex-direction:column;gap:12px}
+.how svg{width:100%;height:120px;background:var(--paper);border-radius:16px}
+.how h3{font:800 24px/1.05 var(--display);letter-spacing:-.035em;margin:6px 0 0}
+.how p{margin:0;color:var(--ink-2);font-size:15px}
+.how code{font:500 12px/1.4 var(--mono);color:var(--ink-2);background:var(--paper);border-radius:8px;padding:8px 10px;display:block;overflow-x:auto;white-space:nowrap}
+
+/* plug */
+.plug-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin-top:48px}
+.plug{min-width:0;background:#fff;border:1px solid var(--line);border-radius:24px;padding:24px;display:flex;flex-direction:column;gap:12px}
+.plug-top{display:flex;justify-content:space-between;align-items:center}
+.plug-icon{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;font:800 20px/1 var(--display);color:#fff}
+.tag{font:500 11px/1 var(--mono);background:var(--paper);border:1px solid var(--line);border-radius:999px;padding:7px 10px;color:var(--ink-2)}
+.plug h3{font:800 28px/1 var(--display);letter-spacing:-.04em;margin:4px 0 0}
+.plug p{margin:0;color:var(--ink-2)}
+pre{margin:0;max-width:100%;background:var(--ink);color:#EDEDE5;border-radius:16px;padding:16px 18px;overflow:auto;font:400 13px/1.6 var(--mono);position:relative}
+pre .c{color:#8A8A83}
+pre .k{color:var(--lime)}
+.copy-btn{position:absolute;right:10px;top:10px;border:0;border-radius:8px;background:#2E2E2B;color:#fff;font:500 11px/1 var(--mono);padding:7px 9px;cursor:pointer}
+.used{display:flex;align-items:center;gap:8px;font:500 11px/1 var(--mono);color:var(--ink-3)}
+.used i{width:7px;height:7px;border-radius:50%;background:#2FCB6B}
+
+/* faq */
+.faq{margin-top:40px;max-width:820px;border-top:1px solid var(--line-2)}
+.faq details{border-bottom:1px solid var(--line-2)}
+.faq summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;gap:20px;padding:24px 0;font:700 21px/1.25 var(--body);letter-spacing:-.01em}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"+";font:400 28px/1 var(--body);transition:transform .35s var(--spring)}
+.faq details[open] summary::after{transform:rotate(45deg)}
+.faq details p{margin:0 0 24px;color:var(--ink-2);max-width:66ch;font-size:16.5px}
+.faq code{font:500 14px/1 var(--mono);background:#E6E5DE;padding:2px 6px;border-radius:6px}
+
+/* footer */
+.closing{padding:120px 0 80px;text-align:center}
+.closing h2{margin:0 auto;max-width:14ch}
+.closing pre{max-width:640px;margin:32px auto 0;text-align:left}
+.foot{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:30px 0 50px;color:var(--ink-3);font-size:14px;border-top:1px solid var(--line)}
+
+
+/* numbers */
+#numbers{background:var(--lime);border-radius:40px;margin:16px 16px 0}
+#numbers .kicker{color:var(--ink-2)}
+#numbers .kicker::before{background:var(--ink);box-shadow:none}
+.big{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:44px}
+.big div{background:var(--ink);color:#fff;border-radius:24px;padding:22px 22px 24px}
+.big b{display:block;font:800 clamp(44px,5.4vw,76px)/.9 var(--display);letter-spacing:-.05em;color:var(--lime)}
+.big span{display:block;margin-top:12px;font-size:15px;line-height:1.4;color:#E4E4DC}
+.big small{display:block;margin-top:8px;color:#9A9A92;font-size:13px}
+.cmp{margin-top:12px;background:#fff;border-radius:24px;padding:8px 8px 4px;overflow-x:auto}
+.cmp table{width:100%;border-collapse:collapse;font-size:15px;min-width:720px}
+.cmp th,.cmp td{text-align:left;padding:14px 14px;border-bottom:1px solid var(--line)}
+.cmp th{font:600 13px/1.3 var(--body);color:var(--ink-3)}
+.cmp td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cmp th.n{text-align:right}
+.cmp tr.us td{font-weight:700;background:#F4FFD0}
+.cmp tr:last-child td{border-bottom:0}
+.zero{color:var(--alarm)}
+.fine{margin:14px 4px 0;font-size:13.5px;color:var(--ink-2);max-width:80ch}
+.fine a{font-weight:600}
+/* security */
+.sec-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:48px}
+.sec{background:#fff;border:1px solid var(--line);border-radius:24px;padding:24px}
+.sec h3{font:800 23px/1.05 var(--display);letter-spacing:-.035em;margin:0 0 10px}
+.sec p{margin:0;color:var(--ink-2);font-size:15px}
+.sec .demo{margin-top:14px;font:500 12.5px/1.6 var(--mono);background:var(--paper);border-radius:12px;padding:10px 12px;color:var(--ink-2);overflow-wrap:anywhere}
+.sec .demo .red{font-size:11px}
+.sec-ico{width:40px;height:40px;border-radius:12px;background:var(--ink);display:grid;place-items:center;margin-bottom:16px}
+@media (max-width:900px){.big{grid-template-columns:repeat(2,minmax(0,1fr))}.sec-grid{grid-template-columns:minmax(0,1fr)}#numbers{margin:12px 8px 0;border-radius:28px}}
+
+/* ---------- responsive ---------- */
+@media (max-width:1100px){
+  .board{grid-template-columns:1fr 1fr;height:auto}
+  .board .graph-wrap{grid-column:1 / -1;height:520px;order:-1}
+  .board .panel{height:480px}
+  .crew-grid{grid-template-columns:repeat(3,1fr)}
+}
+@media (max-width:900px){
+  .nav-links,.nav-cta .btn-ghost{display:none}
+  .nav{padding:0 18px}
+  .ghost-word{font-size:22vw;top:12%}
+  .copy{top:84px;padding:0 16px}
+  .lede{font-size:16px}
+  .hero{--winH:760px;--mS:clamp(58px,17vw,120px)}
+  .room{height:200px;bottom:-80px}
+  .window{border-radius:24px}
+  .veil{background:linear-gradient(0deg,transparent 0%,color-mix(in srgb,var(--paper) 88%,transparent) 30%,color-mix(in srgb,var(--paper) 88%,transparent) 70%,transparent 100%)}
+  .sticker{top:12px;right:16px;font-size:16px;padding:10px 14px}
+  .hero{padding-top:44px}
+  .crew-grid{grid-template-columns:repeat(2,1fr)}
+  .how-grid,.plug-grid{grid-template-columns:minmax(0,1fr)}
+  .stats{grid-template-columns:repeat(3,1fr)}
+  .board{grid-template-columns:1fr}
+  .board .panel{height:440px}
+  .board .graph-wrap{height:460px}
+  #app{margin:0 8px;border-radius:28px}
+  section.block{padding:80px 0}
+}
+@media (max-height:820px) and (min-width:901px){.room{display:none}}
+@media (max-width:520px){
+  .hero{--winH:660px}
+  #labels{display:none}
+  .stats{grid-template-columns:repeat(2,1fr)}
+  .chrome .url{font-size:12px;padding:7px 12px}
+  .hero h1{font-size:44px}
+  .actions .btn{width:100%;justify-content:center}
+  .room{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}
+</style>
+</head>
+<body>
+
+<!-- ======================= HERO ======================= -->
+<header class="hero" id="top">
+  <div class="sticker" aria-hidden="true">5 agents, 1 memory</div>
+  <div class="window">
+    <div class="chrome"><i></i><i></i><i></i><span class="url">agentos · data/agentos.rl</span></div>
+    <div class="stage">
+      <svg class="fan" id="fan" viewBox="0 0 1200 820" preserveAspectRatio="xMidYMax slice" aria-hidden="true"></svg>
+      <div class="ghost-word" aria-hidden="true">AGENTOS</div>
+      <div class="veil"></div>
+
+      <nav class="nav rv" style="--d:0">
+        <a class="logo" href="#top" aria-label="AgentOS home"><span class="logo-mark"><b></b></span>agentos</a>
+        <div class="nav-links"><a href="#crew">Crew</a><a href="#app">Live demo</a><a href="#numbers">Numbers</a><a href="#security">Security</a><a href="#how">How it works</a><a href="#faq">FAQ</a></div>
+        <div class="nav-cta"><a class="btn btn-ghost btn-sm" href="https://github.com/topics/relate" id="ghLink">GitHub</a><a class="btn btn-ink btn-sm" href="#app" data-run-demo>Run the demo</a></div>
+      </nav>
+
+      <div class="copy">
+        <span class="pill rv" style="--d:1"><b>NEW</b>Built on Relate by Neo4j</span>
+        <h1 class="rv" style="--d:2">Your agents, finally on <span class="hl">the same page.</span></h1>
+        <p class="lede rv" style="--d:3">AgentOS is one shared memory for a crew of AI agents. When one agent learns something, the others know it. When a fact changes, everyone who relied on it gets told.</p>
+        <div class="actions rv" style="--d:4">
+          <a class="btn btn-lime" href="#app" data-run-demo>Watch the crew work</a>
+          <a class="btn btn-ghost" href="#plug">Connect your agent</a>
+        </div>
+      </div>
+
+      <div class="room rv" style="--d:5" aria-label="Crew chat preview">
+        <div class="room-head"><span><span class="dot"></span># crew-memory</span><small id="roomClock">5 AGENTS ONLINE</small></div>
+        <div class="room-body" id="roomBody"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="crew-line" id="crewLine"></div>
+  <div class="bubble" id="bubble" role="status" aria-live="polite"></div>
+  <svg class="spark" id="spark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1l3 7.5 8 .9-6 5.4 1.8 8L12 18.6 5.2 22.8 7 14.8 1 9.4l8-.9z" fill="#FFC93C" stroke="#151515" stroke-width="1.4" stroke-linejoin="round"/></svg>
+  <button class="btn btn-ghost btn-sm replay" id="replayIntro" type="button">Replay intro</button>
+</header>
+
+<main class="sheet">
+
+<!-- ======================= CREW ======================= -->
+<section class="block" id="crew">
+  <div class="wrap">
+    <span class="kicker">Meet the crew</span>
+    <h2>Five specialists. One brain between them.</h2>
+    <p class="sub">Each agent does its own job, but none of them keeps private notes. Everything they learn goes into the same graph, with their name on it.</p>
+    <div class="crew-grid" id="crewGrid"></div>
+  </div>
+</section>
+
+<!-- ======================= LIVE APP ======================= -->
+<section class="block" id="app" aria-label="Live AgentOS dashboard">
+  <div class="wrap">
+    <span class="kicker">Live demo</span>
+    <h2>Watch the crew work.</h2>
+    <p class="sub">This board reads the real Relate store. Run the story and watch memories land, old facts get replaced, a disagreement get flagged and settled, and the release ship.</p>
+
+    <div class="toolbar">
+      <span class="status" id="status"><i></i><span>Connecting…</span></span>
+      <button class="btn btn-lime btn-sm" id="btnDemo" type="button">Run the demo story</button>
+      <button class="btn btn-ghost btn-sm" id="btnReplay" type="button" style="background:#2A2A27;color:#fff;box-shadow:none">Replay in order</button>
+      <form class="mission" id="missionForm">
+        <input id="missionInput" placeholder="Give the crew a mission, e.g. Add CSV export to reports" aria-label="Mission for a live run">
+        <button class="btn btn-ink btn-sm" id="btnLive" type="submit" style="background:#fff;color:var(--ink)">Run live on Nebius</button>
+      </form>
+    </div>
+
+    <div class="stats" id="stats"></div>
+
+    <div class="timebar" aria-label="Time travel">
+      <button class="play" id="tPlay" type="button" aria-label="Play the history"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M3 1.5v11l9-5.5z" fill="currentColor"/></svg></button>
+      <input type="range" id="tRange" min="1" max="1" value="1" aria-label="Moment in the crew's history">
+      <span class="tlabel" id="tLabel">Drag to travel back in time</span>
+      <button class="now" id="tNow" type="button" aria-pressed="true">Now</button>
+    </div>
+
+    <div class="board">
+      <div class="panel">
+        <div class="panel-head"><span># crew-memory</span><small id="feedCount">0 messages</small></div>
+        <div class="feed" id="feed"></div>
+        <form class="ask" id="askForm">
+          <input id="askInput" placeholder="Ask the crew's memory…" aria-label="Ask the crew's memory">
+          <button class="btn btn-lime btn-sm" type="submit">Ask</button>
+        </form>
+      </div>
+
+      <div class="panel graph-wrap">
+        <canvas id="graph" aria-label="Memory graph"></canvas>
+        <div class="graph-note" id="graphNote">Click a memory to see why the crew believes it</div>
+        <div class="tip" id="tip"></div>
+        <div class="legend" id="legend"></div>
+      </div>
+
+      <div class="panel">
+        <div class="tabs" role="tablist">
+          <button role="tab" aria-selected="true" data-tab="tasks">Tasks</button>
+          <button role="tab" aria-selected="false" data-tab="conflicts">Conflicts<span class="badge" id="bConf"></span></button>
+          <button role="tab" aria-selected="false" data-tab="inbox">Alerts<span class="badge" id="bInbox"></span></button>
+          <button role="tab" aria-selected="false" data-tab="why">Why</button>
+        </div>
+        <div class="side" id="side"></div>
+      </div>
+    </div>
+
+    <div class="console" id="console">
+      <h3>Query the crew's memory yourself</h3>
+      <p>Real Relate, compiled to WebAssembly, runs in this tab on a copy of the graph above. Write any Cypher; changes stay in your tab.</p>
+      <div class="presets" id="presets"></div>
+      <div class="cy">
+        <textarea id="cyText" spellcheck="false" aria-label="Cypher query"></textarea>
+        <button class="btn btn-lime" id="cyRun" type="button">Run</button>
+      </div>
+      <div class="engine" id="engine">Relate loads when you scroll here (9.5 MB, once).</div>
+      <div class="results" id="cyOut"></div>
+    </div>
+  </div>
+</section>
+
+
+<!-- ======================= NUMBERS ======================= -->
+<section class="block" id="numbers">
+  <div class="wrap">
+    <span class="kicker">By the numbers</span>
+    <h2>Measured, not promised.</h2>
+    <p class="sub" style="color:var(--ink-2)">We gave five agents 160 shared facts, corrected 65 of them, planted 17 weaker wrong claims, then asked about everything. Same data, same questions, same embedding for every setup.</p>
+    <div class="big">
+      <div><b>100%</b><span>of disagreements between agents flagged</span><small>Every other setup: 0%</small></div>
+      <div><b>35/35</b><span>agents alerted when a fact they had read was corrected</span><small>Every other setup: none</small></div>
+      <div><b>0</b><span>duplicate task claims in 1,600 simultaneous attempts</span><small>Without a transaction: 1,400</small></div>
+      <div><b>27 ms</b><span>to recall by meaning and graph at 1,000 memories</span><small>18 MB for 5,000 memories, one file</small></div>
+    </div>
+    <div class="cmp"><table>
+      <thead><tr><th>Memory setup</th><th class="n">Correct answers</th><th class="n">Stale after a correction</th><th class="n">Misled by a weak claim</th><th class="n">Disagreements flagged</th><th class="n">Readers alerted</th></tr></thead>
+      <tbody><tr><td>Private memory per agent</td><td class="n">24.4%</td><td class="n">18.5%</td><td class="n">17.6%</td><td class="n zero">0%</td><td class="n zero">0%</td></tr><tr><td>Shared vector store</td><td class="n">59.4%</td><td class="n">100%</td><td class="n">0%</td><td class="n zero">0%</td><td class="n zero">0%</td></tr><tr><td>Shared store, newest wins</td><td class="n">89.4%</td><td class="n">0%</td><td class="n">100%</td><td class="n zero">0%</td><td class="n zero">0%</td></tr><tr><td>Shared store, highest confidence wins</td><td class="n">100%</td><td class="n">0%</td><td class="n">0%</td><td class="n zero">0%</td><td class="n zero">0%</td></tr><tr class="us"><td>AgentOS</td><td class="n">100%</td><td class="n">0%</td><td class="n">0%</td><td class="n">100%</td><td class="n">100%</td></tr></tbody></table></div>
+    <p class="fine">Synthetic, seeded workload. Run <code>python bench/benchmark.py</code> to reproduce it. A shared store that picks the highest-confidence record also answers correctly, but nobody learns there was a disagreement, and agents who acted on the old fact are never told. Full method and caveats are in docs/BENCHMARKS.md.</p>
+  </div>
+</section>
+
+<!-- ======================= SECURITY ======================= -->
+<section class="block" id="security">
+  <div class="wrap">
+    <span class="kicker">Security</span>
+    <h2>Safe by default.</h2>
+    <p class="sub">Shared memory is read by every agent and sent to the model. So nothing secret goes in, nothing leaves your machine unless you say so, and every write has a name on it.</p>
+    <div class="sec-grid">
+      <article class="sec"><div class="sec-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#CDFB2F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div><h3>Secrets never reach memory</h3><p>API keys, tokens, passwords, private keys, emails, phone numbers, card numbers and IBANs are redacted before the write. Set it to block instead if you prefer.</p>
+        <div class="demo">access key AKIA… → <span class="red">redacted api_key</span><br>jane.doe@… → <span class="red">redacted email</span></div></article>
+      <article class="sec"><div class="sec-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#CDFB2F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/><circle cx="12" cy="12" r="9"/></svg></div><h3>Local unless you choose</h3><p>The server listens on 127.0.0.1. It won't listen on a network address without an access token, and then every API and MCP call needs it.</p></article>
+      <article class="sec"><div class="sec-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#CDFB2F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/></svg></div><h3>Websites can't reach it</h3><p>Requests from other sites, non-JSON writes and unknown hosts are refused, so a page you visit can't read or wipe your agents' memory.</p></article>
+      <article class="sec"><div class="sec-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#CDFB2F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h10M4 18h7"/></svg></div><h3>Bounded inputs</h3><p>Limits on text, names, topics, queries and request size. The Cypher tool is read-only, and nothing an agent writes is rendered as HTML.</p></article>
+      <article class="sec"><div class="sec-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#CDFB2F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></div><h3>Every write has an author</h3><p>Who wrote it, when, what it replaced and who read it are all in the graph, and history is never silently overwritten.</p></article>
+      <article class="sec"><div class="sec-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#CDFB2F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg></div><h3>Tested</h3><p>45 automated tests cover redaction, limits, cross-site and token checks, races, time travel and persistence. They run on Linux, macOS and Windows on every push.</p></article>
+    </div>
+  </div>
+</section>
+<!-- ======================= HOW ======================= -->
+<section class="block" id="how">
+  <div class="wrap">
+    <span class="kicker">How it works</span>
+    <h2>Memory that knows how facts connect.</h2>
+    <p class="sub">A vector store can find similar sentences. AgentOS also keeps who said what, what replaced what, and who disagrees. That is what stops agents working from stale or disputed facts.</p>
+    <div class="how-grid" id="howGrid"></div>
+  </div>
+</section>
+
+<!-- ======================= PLUG IN ======================= -->
+<section class="block" id="plug" style="padding-top:0">
+  <div class="wrap">
+    <span class="kicker">Plug in</span>
+    <h2>Bring any agent.</h2>
+    <p class="sub">One AgentOS process holds the Relate store. Agents in other processes, other tools, or other machines connect to it.</p>
+    <div class="plug-grid">
+      <article class="plug">
+        <div class="plug-top"><span class="plug-icon" style="background:var(--pixel)">M</span><span class="tag">MCP</span></div>
+        <h3>Claude Code, Cursor, any MCP client</h3>
+        <p>17 tools: remember, recall, inbox, conflicts, resolve, why, believed_at, needs_review, claim_task and more. The repo ships .mcp.json, .cursor/mcp.json and AGENTS.md.</p>
+<pre><button class="copy-btn" type="button">Copy</button><span class="c"># add the running server to Claude Code</span>
+claude mcp add --transport http agentos http://127.0.0.1:8765/mcp</pre>
+        <div class="used"><i></i>Most used by Pixel</div>
+      </article>
+      <article class="plug">
+        <div class="plug-top"><span class="plug-icon" style="background:var(--jelly)">P</span><span class="tag">PYTHON</span></div>
+        <h3>In your own agent loop</h3>
+        <p>Import the store directly when one process runs the whole crew.</p>
+<pre><button class="copy-btn" type="button">Copy</button><span class="k">from</span> agentos <span class="k">import</span> MemoryStore
+mem = MemoryStore(<span class="c">"data/agentos.rl"</span>)
+mem.remember(<span class="c">"Mochi"</span>, <span class="c">"Tokens live in tokens.json"</span>,
+             subject=<span class="c">"design-tokens"</span>, attribute=<span class="c">"location"</span>, value=<span class="c">"tokens.json"</span>)
+mem.recall(<span class="c">"Pixel"</span>, <span class="c">"where are the colours defined?"</span>)</pre>
+        <div class="used"><i></i>Most used by Jelly</div>
+      </article>
+      <article class="plug">
+        <div class="plug-top"><span class="plug-icon" style="background:var(--sprout)">H</span><span class="tag">HTTP</span></div>
+        <h3>Anything that can send JSON</h3>
+        <p>The same server answers plain HTTP and streams every change as server-sent events.</p>
+<pre><button class="copy-btn" type="button">Copy</button>curl -X POST localhost:8765/api/recall \
+  -d '{"agent":"Ops","query":"which Safari do we support?"}'</pre>
+        <div class="used"><i></i>Most used by Nimbus</div>
+      </article>
+      <article class="plug">
+        <div class="plug-top"><span class="plug-icon" style="background:var(--ink)">&gt;_</span><span class="tag">CLI</span></div>
+        <h3>From the terminal</h3>
+        <p>Inspect the store by hand: recall, inbox, conflicts, provenance, read-only Cypher.</p>
+<pre><button class="copy-btn" type="button">Copy</button>python -m agentos why m_1a2b3c4d5e
+python -m agentos cypher "MATCH (m:Memory)-[:SUPERSEDES]->(o) RETURN m.text, o.text"</pre>
+        <div class="used"><i></i>Most used by Mochi</div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= FAQ ======================= -->
+<section class="block" id="faq" style="padding-top:20px">
+  <div class="wrap">
+    <span class="kicker">Questions</span>
+    <h2>Good to <span class="hl" id="knowHl">know.</span></h2>
+    <div class="faq">
+      <details open><summary>Do the agents really share one memory?</summary>
+        <p>Yes. Every agent reads and writes the same Relate graph. A memory written by Mochi is recalled by Pixel a second later, with Mochi's name, confidence and evidence attached.</p></details>
+      <details><summary>What happens when two agents disagree?</summary>
+        <p>If a new claim about the same thing is better supported, it replaces the old one and everyone who read the old one gets an alert. If it is weaker, both stay and the pair is flagged as a conflict until an agent settles it with evidence. Nimbus will not ship while a conflict is open.</p></details>
+      <details><summary>Can two agents grab the same task?</summary>
+        <p>No. Claiming a task is a single Relate transaction that checks the task is open and its dependencies are done. In the demo, Pixel and Jelly claim at the same instant and exactly one wins.</p></details>
+      <details><summary>Where does the data live?</summary>
+        <p>In one file, <code>data/agentos.rl</code>, committed to the repo. Copy it, diff it, or open it with the Relate CLI. Relate runs inside the AgentOS process, so there is no database server to deploy.</p></details>
+      <details><summary>Is my data safe?</summary>
+        <p>Secrets and personal data are redacted before they are stored, so they never reach other agents or the model. The server stays on your machine unless you set an access token, and requests from other websites are refused. Your Nebius key stays on the server and is never sent to the page.</p></details>
+      <details><summary>Do I need an API key to try it?</summary>
+        <p>No. The demo story and the stored graph need nothing. Add a Nebius Token Factory key to <code>.env</code> to let the crew think with a real model on a mission you choose.</p></details>
+    </div>
+  </div>
+</section>
+
+<section class="closing">
+  <div class="wrap">
+    <h2>Give your agents one memory.</h2>
+<pre><button class="copy-btn" type="button">Copy</button>pip install -r requirements.txt
+python -m agentos serve      <span class="c"># open http://127.0.0.1:8765</span></pre>
+    <div class="actions" style="margin-top:28px"><a class="btn btn-lime" href="#app" data-run-demo>Watch the crew work</a></div>
+  </div>
+  <div class="wrap foot" style="margin-top:80px"><span>AgentOS · built for the Relate by Neo4j Hackathon</span><span>Memory stored in Relate, single-file mode</span></div>
+</section>
+</main>
+
+<script src="snapshot.js" onerror="this.remove()"></script>
+<script>
+/* ================================================================
+   AgentOS web UI. Plain JS, no build step.
+   ================================================================ */
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])).replace(/\[REDACTED:([a-z_]+)\]/g, '<span class="red">redacted $1</span>');
+
+/* ---------------- mascots (original glossy blobs, SVG) ---------------- */
+const CREW = [
+  {name:'Mochi',  role:'researcher', color:'#F7B39B', tint:'#FCE3D9', job:'Finds the facts: user demand, constraints, where things live.'},
+  {name:'Pixel',  role:'coder',      color:'#4F5BF5', tint:'#DDE0FF', job:'Builds the change and corrects facts the code proves wrong.'},
+  {name:'Jelly',  role:'tester',     color:'#FF6F91', tint:'#FFDDE5', job:'Tests the work and challenges claims that do not hold up.'},
+  {name:'Sprout', role:'writer',     color:'#7CCB4E', tint:'#E2F5D2', job:'Writes docs and release notes from current beliefs only.'},
+  {name:'Nimbus', role:'deployer',   color:'#8CC4FF', tint:'#E0EFFF', job:'Ships only when tasks are done and no conflict is open.'},
+];
+const COLOR = Object.fromEntries(CREW.map(c => [c.name, c.color]));
+let UID = 0;
+function face(cx, cy, s = 1, eyeColor = '#151515') {
+  const w = 3.6 * s;
+  return `<g class="eyes"><path d="M${cx-17*s} ${cy} q${6*s} ${-8*s} ${12*s} 0 M${cx+5*s} ${cy} q${6*s} ${-8*s} ${12*s} 0" fill="none" stroke="${eyeColor}" stroke-width="${w}" stroke-linecap="round"/></g>
+    <path d="M${cx-6*s} ${cy+12*s} q${6*s} ${7*s} ${12*s} 0" fill="none" stroke="${eyeColor}" stroke-width="${w}" stroke-linecap="round"/>`;
+}
+function mascotSVG(name) {
+  const u = 'g' + (++UID);
+  const grad = (id, a, b, c) => `<radialGradient id="${u+id}" cx="35%" cy="28%" r="80%"><stop offset="0" stop-color="${a}"/><stop offset=".55" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></radialGradient>`;
+  const gloss = (x, y, rx, ry, r = -20) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" transform="rotate(${r} ${x} ${y})" fill="#fff" opacity=".55"/>`;
+  let body = '';
+  if (name === 'Mochi') body = `<defs>${grad('b','#FFE3D6','#F7B39B','#E08C70')}</defs>
+      <circle cx="28" cy="40" r="17" fill="url(#${u}b)"/><circle cx="92" cy="40" r="17" fill="url(#${u}b)"/>
+      <circle cx="28" cy="40" r="8" fill="#F0746A" opacity=".8"/><circle cx="92" cy="40" r="8" fill="#F0746A" opacity=".8"/>
+      <ellipse cx="60" cy="74" rx="52" ry="40" fill="url(#${u}b)"/>${gloss(38,52,14,7)}
+      <ellipse cx="32" cy="84" rx="9" ry="6" fill="#F0746A" opacity=".55"/><ellipse cx="88" cy="84" rx="9" ry="6" fill="#F0746A" opacity=".55"/>${face(60,74)}`;
+  if (name === 'Pixel') body = `<defs><linearGradient id="${u}b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8A93FF"/><stop offset=".5" stop-color="#4F5BF5"/><stop offset="1" stop-color="#3038C4"/></linearGradient></defs>
+      <line x1="60" y1="24" x2="68" y2="4" stroke="#151515" stroke-width="4" stroke-linecap="round"/><circle cx="69" cy="4" r="7" fill="#FFC93C" stroke="#151515" stroke-width="2"/>
+      <rect x="36" y="94" width="8" height="20" rx="4" fill="#151515"/><rect x="76" y="94" width="8" height="20" rx="4" fill="#151515"/>
+      <rect x="12" y="22" width="96" height="78" rx="20" fill="url(#${u}b)"/>
+      <rect x="23" y="32" width="74" height="56" rx="11" fill="#191B38"/>${gloss(26,30,12,5,-8)}
+      <g class="eyes" fill="#7CF5C8"><rect x="38" y="52" width="5" height="5"/><rect x="43" y="47" width="5" height="5"/><rect x="48" y="52" width="5" height="5"/>
+      <rect x="67" y="52" width="5" height="5"/><rect x="72" y="47" width="5" height="5"/><rect x="77" y="52" width="5" height="5"/></g>
+      <rect x="52" y="68" width="16" height="4" rx="2" fill="#7CF5C8"/>`;
+  if (name === 'Jelly') body = `<defs>${grad('b','#FFC2D1','#FF6F91','#DD4870')}</defs>
+      <rect x="12" y="26" width="96" height="86" rx="32" fill="url(#${u}b)"/>${gloss(38,42,15,8)}
+      <ellipse cx="28" cy="80" rx="8" ry="10" fill="#fff" opacity=".35"/><ellipse cx="92" cy="80" rx="8" ry="10" fill="#fff" opacity=".35"/>${face(60,72)}`;
+  if (name === 'Sprout') body = `<defs>${grad('b','#D4F7A6','#7CCB4E','#4C9A2B')}</defs>
+      <path d="M60 30 C 60 22 60 16 60 10" stroke="#1E7A3A" stroke-width="4" stroke-linecap="round" fill="none"/>
+      <path d="M60 14 C 46 -2 26 4 28 16 C 40 24 54 22 60 14Z" fill="#2E9B4B" stroke="#1E7A3A" stroke-width="1.5"/>
+      <path d="M60 14 C 74 -2 94 4 92 16 C 80 24 66 22 60 14Z" fill="#2E9B4B" stroke="#1E7A3A" stroke-width="1.5"/>
+      <ellipse cx="60" cy="72" rx="42" ry="46" fill="url(#${u}b)"/>${gloss(42,50,12,7)}
+      <ellipse cx="34" cy="84" rx="8" ry="6" fill="#3E9A2A" opacity=".5"/><ellipse cx="86" cy="84" rx="8" ry="6" fill="#3E9A2A" opacity=".5"/>${face(60,76)}`;
+  if (name === 'Nimbus') body = `<defs>${grad('b','#E6F2FF','#8CC4FF','#5E9FEA')}</defs>
+      <g fill="url(#${u}b)"><circle cx="36" cy="72" r="26"/><circle cx="62" cy="56" r="32"/><circle cx="88" cy="72" r="24"/><rect x="12" y="70" width="98" height="36" rx="18"/></g>${gloss(50,40,14,7)}
+      <ellipse cx="34" cy="88" rx="8" ry="5" fill="#FF8DB0" opacity=".55"/><ellipse cx="90" cy="88" rx="8" ry="5" fill="#FF8DB0" opacity=".55"/>${face(62,80)}`;
+  return `<svg viewBox="0 0 120 120" role="img" aria-label="${name}"><g class="bob">${body}</g></svg>`;
+}
+const avatar = name => COLOR[name] ? mascotSVG(name) :
+  `<svg viewBox="0 0 30 30"><circle cx="15" cy="15" r="14" fill="#555"/><text x="15" y="20" font-size="13" text-anchor="middle" fill="#fff" font-family="sans-serif">${esc((name||'?')[0])}</text></svg>`;
+
+/* ================================================================
+   HERO choreography (the PEACOCK trick, told with agents)
+   Mascots fly in from the top left and land on the window edge,
+   then a fan of memory "feathers" opens behind them and swallows a
+   giant AGENTOS set with mix-blend-mode: darken.
+   ================================================================ */
+const REVEAL_AT = 4.2;   // seconds: UI starts to reveal while the fan is opening
+const FAN_OPEN  = 4.9;   // seconds: fan fully open, ghost word fades out
+const FAN_START = 2.9, FAN_DUR = 1.9;
+const DROP_FIRST = .3, DROP_STAGGER = .42, DROP_DUR = 1.0;
+const hero = $('.hero'), fan = $('#fan'), crewLine = $('#crewLine');
+const FEATHERS = 15, ORIGIN = {x:600, y:840};
+const ORDER = [2, 1, 3, 0, 4];          // landing order: centre out
+const feathers = [];
+
+function buildFan() {
+  const ns = 'http://www.w3.org/2000/svg';
+  fan.innerHTML = `<defs><radialGradient id="vane" cx="70%" cy="50%" r="70%"><stop offset="0" stop-color="#E6FF7A"/><stop offset="1" stop-color="#C2F01E"/></radialGradient></defs><g id="links" opacity="0"></g><g id="feathers"></g><g id="labels" opacity="0"></g>`;
+  const g = $('#feathers', fan), links = $('#links', fan), labels = $('#labels', fan);
+  const labelText = ['tokens.json', 'Safari 15', 'prefers-color-scheme', 'shipped'];
+  for (let i = 0; i < FEATHERS; i++) {
+    const t = i / (FEATHERS - 1);
+    const ang = -168 + t * 156;                       // final angle, degrees
+    const R = 600 + (i % 2 ? -70 : 0) + Math.sin(t * Math.PI) * 120;
+    const col = CREW[i % 5].color;
+    const el = document.createElementNS(ns, 'g');
+    el.innerHTML = `
+      <line x1="0" y1="0" x2="${R}" y2="0" stroke="#151515" stroke-width="2"/>
+      <ellipse cx="${R*.8}" cy="0" rx="${R*.2}" ry="30" fill="url(#vane)" stroke="#151515" stroke-width="2"/>
+      <circle cx="${R*.45}" cy="0" r="9" fill="${col}" stroke="#151515" stroke-width="2"/>
+      <circle cx="${R*.86}" cy="0" r="24" fill="#151515"/>
+      <circle cx="${R*.86}" cy="0" r="17" fill="${col}"/>
+      <circle cx="${R*.86}" cy="0" r="8" fill="#CDFB2F"/>
+      <circle cx="${R*.86 - 3}" cy="-3" r="2.6" fill="#fff"/>`;
+    g.appendChild(el);
+    const rad = ang * Math.PI / 180;
+    const eye = {x: ORIGIN.x + Math.cos(rad) * R * .86, y: ORIGIN.y + Math.sin(rad) * R * .86};
+    feathers.push({el, ang, R, eye, delay: Math.abs(t - .5) * .5});
+  }
+  // graph links between neighbouring eye-spots (+ a few long ones): the train is a graph
+  let d = '';
+  feathers.forEach((f, i) => {
+    const n = feathers[i + 1]; if (n) d += `M${f.eye.x} ${f.eye.y} L${n.eye.x} ${n.eye.y} `;
+    const m = feathers[i + 3]; if (m && i % 3 === 0) d += `M${f.eye.x} ${f.eye.y} Q${ORIGIN.x} ${ORIGIN.y - 700} ${m.eye.x} ${m.eye.y} `;
+  });
+  links.innerHTML = `<path d="${d}" fill="none" stroke="#151515" stroke-width="1.6" stroke-dasharray="5 7"/>`;
+  [1, 3, 11, 13].forEach((fi, k) => {
+    const f = feathers[fi]; const left = f.eye.x < ORIGIN.x;
+    labels.innerHTML += `<g transform="translate(${f.eye.x + (left ? -34 : 34)} ${f.eye.y - 30})"><rect x="${left ? -labelText[k].length * 8.6 - 20 : 0}" y="-17" width="${labelText[k].length * 8.6 + 20}" height="30" rx="15" fill="#fff" stroke="#151515" stroke-width="1.5"/><text x="${left ? -10 : 10}" y="3" text-anchor="${left ? 'end' : 'start'}" font-family="JetBrains Mono, monospace" font-size="14" fill="#151515">${labelText[k]}</text></g>`;
+  });
+}
+const easeOut = x => 1 - Math.pow(1 - x, 3);
+const easeBack = x => { const c = 1.5; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+function drawFan(t) {
+  feathers.forEach(f => {
+    const p = Math.max(0, Math.min(1, (t - FAN_START - f.delay * .6) / (FAN_DUR - .3)));
+    const e = easeBack(p);
+    const a = -90 + (f.ang + 90) * e;
+    const s = .25 + .75 * easeOut(p);
+    f.el.setAttribute('transform', `translate(${ORIGIN.x} ${ORIGIN.y}) rotate(${a}) scale(${s})`);
+    f.el.style.opacity = p > 0 ? Math.min(1, p * 3) : 0;
+  });
+  const lp = Math.max(0, Math.min(1, (t - FAN_OPEN + .3) / .8));
+  $('#links', fan).setAttribute('opacity', lp);
+  $('#labels', fan).setAttribute('opacity', lp);
+}
+
+const mascots = [];
+function buildCrewLine() {
+  crewLine.innerHTML = '';
+  CREW.forEach((c, i) => {
+    const m = document.createElement('div');
+    m.className = 'mascot';
+    m.style.setProperty('--bd', (i * .37) + 's');
+    m.innerHTML = mascotSVG(c.name) + '<span class="shadow"></span>';
+    m.querySelector('.eyes')?.style.setProperty('--bk', (i * 1.1) + 's');
+    crewLine.appendChild(m);
+    mascots.push(m);
+  });
+}
+function flyIn(m, delay) {
+  if (REDUCED) { m.style.opacity = 1; m.classList.add('landed'); return; }
+  const r = m.getBoundingClientRect();
+  const dx = -r.left - r.width * 1.2, dy = -r.top - r.height * 1.6;   // from the top left corner of the viewport
+  m.animate([
+    {opacity: 0, transform: `translate(${dx}px, ${dy}px) rotate(-38deg) scale(.55)`},
+    {opacity: 1, offset: .15},
+    {opacity: 1, transform: `translate(${dx * .35}px, ${dy * .55 - 40}px) rotate(-12deg) scale(.8)`, offset: .55},
+    {opacity: 1, transform: 'translate(0, 0) rotate(0) scale(1.14, .82)', offset: .86},
+    {opacity: 1, transform: 'translate(0, -10px) scale(.95, 1.06)', offset: .94},
+    {opacity: 1, transform: 'none'}
+  ], {duration: DROP_DUR * 1000, delay: delay * 1000, easing: 'cubic-bezier(.3,.6,.3,1)', fill: 'both'})
+   .finished.then(() => { m.classList.add('landed'); puff(m); });
+}
+function puff(m) {
+  const s = $('#spark'); const r = m.getBoundingClientRect(), h = hero.getBoundingClientRect();
+  s.style.left = (r.left - h.left + r.width * .8) + 'px'; s.style.top = (r.top - h.top + r.height * .1) + 'px';
+  s.classList.remove('on'); void s.offsetWidth; s.classList.add('on');
+}
+
+/* hero chat + speech bubble loop */
+const STORY = [
+  ['Mochi',  'Colour tokens live in theme.css.'],
+  ['Pixel',  'Correction: tokens moved to tokens.json.'],
+  ['Sprout', 'Alert received. Updating the release notes.'],
+  ['Jelly',  'I disagree on Safari 16. Flagged a conflict.'],
+  ['Mochi',  'Re-checked analytics. Jelly is right: Safari 15.'],
+  ['Nimbus', 'No open conflicts. Shipped ✓'],
+];
+const BUBBLES = [
+  ['Jelly', 'Remembered. The whole crew knows ✓'],
+  ['Pixel', 'Old fact replaced. Readers alerted.'],
+  ['Mochi', 'Conflict settled with evidence.'],
+  ['Nimbus', 'Fixed, tested and shipped ✓'],
+  ['Sprout', 'Release notes use current facts only.'],
+];
+let bubbleTimer, roomTimer;
+function sayBubble(i = 0) {
+  const b = $('#bubble'); const [who, text] = BUBBLES[i % BUBBLES.length];
+  const m = mascots[CREW.findIndex(c => c.name === who)];
+  const r = m.getBoundingClientRect(), h = hero.getBoundingClientRect();
+  b.classList.remove('on');
+  setTimeout(() => {
+    b.textContent = text;
+    b.style.left = (r.left - h.left + r.width / 2) + 'px';
+    b.style.bottom = (h.bottom - r.top + 6) + 'px';
+    b.classList.add('on');
+    m.animate([{transform:'none'},{transform:'translateY(-12px) scale(1.04,.96)'},{transform:'none'}], {duration: 520, easing: 'cubic-bezier(.34,1.56,.64,1)'});
+  }, 260);
+  bubbleTimer = setTimeout(() => sayBubble(i + 1), 3400);
+}
+function playRoom() {
+  const body = $('#roomBody'); body.innerHTML = '';
+  STORY.forEach(([who, text]) => {
+    const row = document.createElement('div'); row.className = 'room-line';
+    row.innerHTML = `<span class="av">${avatar(who)}</span><span><b>${who}</b>${esc(text)}</span>`;
+    body.appendChild(row);
+  });
+  const rows = $$('.room-line', body); let i = 0;
+  const step = () => { if (i < rows.length) { rows[i++].classList.add('on'); if (rows.length - i > 0) roomTimer = setTimeout(step, 900); } };
+  step();
+  const now = new Date(); $('#roomClock').textContent = `5 AGENTS ONLINE · ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+}
+
+let raf, t0;
+function playIntro() {
+  cancelAnimationFrame(raf); clearTimeout(bubbleTimer); clearTimeout(roomTimer);
+  hero.classList.remove('is-revealed', 'is-fanned', 'is-playing');
+  $('#bubble').classList.remove('on');
+  mascots.forEach(m => { m.getAnimations().forEach(a => a.cancel()); m.classList.remove('landed'); m.style.opacity = 0; });
+  if (REDUCED) {
+    drawFan(99); mascots.forEach(m => flyIn(m, 0));
+    hero.classList.add('is-playing', 'is-revealed', 'is-fanned'); playRoom(); return;
+  }
+  requestAnimationFrame(() => hero.classList.add('is-playing'));
+  ORDER.forEach((idx, k) => flyIn(mascots[idx], DROP_FIRST + k * DROP_STAGGER));
+  t0 = performance.now();
+  let revealed = false, fanned = false;
+  const tick = now => {
+    const t = (now - t0) / 1000;
+    drawFan(t);
+    if (!revealed && t >= REVEAL_AT) { revealed = true; hero.classList.add('is-revealed'); setTimeout(playRoom, 700); }
+    if (!fanned && t >= FAN_OPEN) { fanned = true; hero.classList.add('is-fanned'); bubbleTimer = setTimeout(() => sayBubble(0), 900); }
+    if (t < FAN_OPEN + 1.5) raf = requestAnimationFrame(tick);
+  };
+  raf = requestAnimationFrame(tick);
+  setTimeout(() => { if (!hero.classList.contains('is-revealed')) hero.classList.add('is-revealed'); }, 12000); // never leave the hero blank
+}
+$('#replayIntro').addEventListener('click', playIntro);
+
+/* ---------------- crew cards ---------------- */
+$('#crewGrid').innerHTML = CREW.map(c => `
+  <article class="crew-card" style="--tint:${c.tint}">
+    <div class="mini">${mascotSVG(c.name)}</div>
+    <h3>${c.name}</h3><span class="role">${c.role}</span>
+    <p>${c.job}</p>
+  </article>`).join('');
+
+/* ---------------- how-it-works mini diagrams ---------------- */
+const HOW = [
+  ['Updates replace old facts', 'When Pixel finds the tokens moved, the new memory supersedes Mochi\'s. Recall only returns what is true now.', '(new)-[:SUPERSEDES]->(old)', 'sup'],
+  ['Readers get told', 'Everyone who read the old fact gets an alert pointing at the new one, straight from the graph.', '(agent)-[:READ]->(old)<-[:SUPERSEDES]-(new)', 'read'],
+  ['Disagreements get flagged', 'A weaker claim that clashes with a stronger one is kept and flagged, not silently dropped.', '(a)-[:CONTRADICTS]->(b)', 'con'],
+  ['Recall follows links', 'Search finds memories by meaning, then follows shared topics to facts that use different words.', '(hit)-[:ABOUT]->(topic)<-[:ABOUT]-(more)', 'rec'],
+  ['Tasks can\'t be double-claimed', 'Claiming is one transaction that checks the task is open and unblocked. One winner, always.', '(agent)-[:CLAIMED]->(task)-[:DEPENDS_ON]->(done)', 'task'],
+  ['Every belief explains itself', 'Ask why and get the author, the evidence chain, what it replaced, and who disputed it.', '(decision)-[:DERIVED_FROM*]->(evidence)', 'why'],
+  ['Travel back in time', 'Every read and replacement carries its moment, so you can see what each agent believed then, and what was already outdated.', '(agent)-[:READ {first_seq}]->(m)', 'time'],
+  ['Work that needs review', 'When a fact changes, anything built on it is flagged at once, before it ships.', '(work)-[:DERIVED_FROM]->(replaced)', 'review'],
+];
+function howSVG(kind) {
+  const n = (x, y, c, r = 13, hollow) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${hollow ? '#fff' : c}" stroke="#151515" stroke-width="2" ${hollow ? 'stroke-dasharray="3 3"' : ''}/>`;
+  const arrow = (x1, y1, x2, y2, extra = '') => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#151515" stroke-width="2" marker-end="url(#ah)" ${extra}/>`;
+  const defs = `<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#151515"/></marker></defs>`;
+  const k = {
+    sup: arrow(118, 60, 196, 60, 'class="flow"') + n(100, 60, '#4F5BF5', 16) + n(214, 60, '#F7B39B', 13, true) + `<text x="214" y="98" font-size="11" text-anchor="middle" font-family="monospace" fill="#77776F">theme.css</text><text x="100" y="98" font-size="11" text-anchor="middle" font-family="monospace" fill="#151515">tokens.json</text>`,
+    read: arrow(70, 60, 140, 60) + arrow(250, 60, 180, 60) + n(56, 60, '#7CCB4E', 13) + n(160, 60, '#fff', 12, true) + n(266, 60, '#4F5BF5', 14) + `<circle cx="56" cy="44" r="7" fill="#FF4D6D" class="pulse"/>`,
+    con: `<line x1="110" y1="60" x2="210" y2="60" stroke="#FF4D6D" stroke-width="2.5" stroke-dasharray="6 5" class="march"/>` + n(96, 60, '#FF6F91', 15) + n(224, 60, '#F7B39B', 15) + `<text x="96" y="98" font-size="11" text-anchor="middle" font-family="monospace">15</text><text x="224" y="98" font-size="11" text-anchor="middle" font-family="monospace">16</text>`,
+    rec: `<line x1="70" y1="60" x2="160" y2="60" stroke="#A9A9A0" stroke-width="2"/><line x1="160" y1="60" x2="250" y2="40" stroke="#A9A9A0" stroke-width="2"/><line x1="160" y1="60" x2="250" y2="84" stroke="#A9A9A0" stroke-width="2"/>` + n(70, 60, '#CDFB2F', 15) + `<rect x="138" y="48" width="44" height="24" rx="12" fill="#fff" stroke="#151515" stroke-width="2"/>` + n(250, 40, '#8CC4FF', 11) + n(250, 84, '#FF6F91', 11) + `<circle r="5" fill="#151515" class="hop"><animateMotion dur="2.4s" repeatCount="indefinite" path="M70 60 L160 60 L250 40"/></circle>`,
+    task: n(80, 60, '#4F5BF5', 14) + n(80, 60, '#FF6F91', 14) + arrow(96, 60, 170, 60) + `<rect x="172" y="44" width="46" height="32" rx="9" fill="#CDFB2F" stroke="#151515" stroke-width="2"/>` + arrow(220, 60, 262, 60) + `<rect x="264" y="48" width="26" height="24" rx="7" fill="#151515"/>`,
+    why: n(60, 60, '#8CC4FF', 15) + arrow(76, 60, 120, 60) + n(136, 60, '#FF6F91', 13) + arrow(150, 60, 194, 60) + n(210, 60, '#4F5BF5', 13) + arrow(224, 60, 262, 60) + n(276, 60, '#F7B39B', 11),
+    time: `<line x1="30" y1="86" x2="290" y2="86" stroke="#151515" stroke-width="2"/>` + [60, 120, 180, 240].map((x, i) => `<line x1="${x}" y1="80" x2="${x}" y2="92" stroke="#151515" stroke-width="2"/>` + n(x, 50, ['#F7B39B', '#7CCB4E', '#4F5BF5', '#FF6F91'][i], 11, i === 0)).join('') + `<rect x="158" y="34" width="44" height="64" rx="10" fill="none" stroke="#6E9A00" stroke-width="2.5" stroke-dasharray="4 4"/>`,
+    review: n(70, 60, '#7CCB4E', 15) + arrow(86, 60, 150, 60) + n(166, 60, '#fff', 13, true) + `<line x1="182" y1="60" x2="236" y2="60" stroke="#151515" stroke-width="2"/>` + n(252, 60, '#4F5BF5', 14) + `<circle cx="70" cy="40" r="8" fill="#FF4D6D" class="pulse"/><text x="70" y="44" font-size="11" text-anchor="middle" fill="#fff" font-family="sans-serif" font-weight="700">!</text>`,
+  }[kind];
+  return `<svg viewBox="0 0 320 120" aria-hidden="true">${defs}${k}</svg>`;
+}
+$('#howGrid').innerHTML = HOW.map(([h, p, c, k]) => `<article class="how">${howSVG(k)}<h3>${h}</h3><p>${p}</p><code>${esc(c)}</code></article>`).join('');
+const st = document.createElement('style');
+st.textContent = `.march{animation:march 1s linear infinite}@keyframes march{to{stroke-dashoffset:-22}}.pulse{animation:pulse 1.6s ease-in-out infinite;transform-box:fill-box;transform-origin:center}@keyframes pulse{50%{transform:scale(1.5);opacity:.5}}`;
+document.head.appendChild(st);
+
+/* copy buttons */
+$$('.copy-btn').forEach(b => b.addEventListener('click', () => {
+  const text = b.parentElement.innerText.replace(/^Copy\s*/, '').replace(/^Copied\s*/, '');
+  navigator.clipboard?.writeText(text).then(() => { b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy', 1400); });
+}));
+new IntersectionObserver(es => es.forEach(e => e.isIntersecting && $('#knowHl').classList.add('on')), {threshold: .6}).observe($('#knowHl'));
+
+/* ================================================================
+   LIVE BOARD: data, graph, panels
+   ================================================================ */
+const API = !!document.querySelector('meta[name=agentos-server]')?.content;   // set by `agentos serve`; static copies skip the probe
+let MODE = 'snapshot';     // 'live' | 'snapshot'
+let INFO = {};
+let STATE = null;          // full snapshot
+let VIEW = null;           // what is shown (full or replay frame)
+let replaying = false;
+let selected = null;
+let lastStats = {};
+
+const TOKEN = document.querySelector('meta[name=agentos-token]')?.content || '';
+async function getJSON(url, opts = {}) {
+  const headers = {...(opts.headers || {})};
+  if (opts.body) headers['Content-Type'] = 'application/json';
+  if (TOKEN) headers['X-AgentOS-Token'] = TOKEN;
+  const r = await fetch(url, {...opts, headers});
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+  return r.json();
+}
+
+async function boot() {
+  if (API) {
+    try { STATE = await getJSON('/api/state'); INFO = await getJSON('/api/info'); MODE = 'live'; }
+    catch (e) { /* static hosting */ }
+  }
+  if (!STATE) {
+    if (window.AGENTOS_SNAPSHOT) STATE = window.AGENTOS_SNAPSHOT;
+    else { for (const u of ['snapshot.json', 'web/snapshot.json']) { try { STATE = await getJSON(u); break; } catch (e) {} } }
+  }
+  if (!STATE) STATE = {agents: [], memories: [], entities: [], edges: [], messages: [], reads: [], tasks: [], conflicts: [], inboxes: {}, stats: {}};
+  setStatus();
+  syncRange(); setMoment(null, false);
+  if (MODE === 'live') listen();
+}
+function setStatus(extra) {
+  const s = $('#status');
+  s.classList.toggle('live', MODE === 'live');
+  const store = (STATE?.store || 'data/agentos.rl').split(/[\\/]/).slice(-2).join('/');
+  s.querySelector('span').textContent = extra || (MODE === 'live' ? `Live · ${store}` : 'Recorded run · data/agentos.rl');
+  $('#btnLive').disabled = !(MODE === 'live' && INFO.llm);
+  $('#btnLive').title = MODE !== 'live' ? 'Start the server: python -m agentos serve' : (INFO.llm ? `Model: ${INFO.model}` : 'Add NEBIUS_API_KEY to .env and restart the server');
+  $('#btnDemo').textContent = MODE === 'live' ? 'Run the demo story' : 'Play the demo story';
+}
+
+function listen() {
+  const es = new EventSource('/api/events' + (TOKEN ? '?token=' + encodeURIComponent(TOKEN) : ''));
+  let timer;
+  es.onmessage = ev => {
+    const e = JSON.parse(ev.data);
+    if (e.type === 'recall') pulseIds(e.ids || []);
+    clearTimeout(timer);
+    timer = setTimeout(async () => { try { STATE = await getJSON('/api/state'); syncRange(); if (!replaying && travel == null) setMoment(null); } catch (x) {} }, 180);
+  };
+  es.onerror = () => { setStatus('Reconnecting…'); setTimeout(() => setStatus(), 3000); };
+}
+
+/* ---------- replay: rebuild the graph as it was at sequence number t ---------- */
+function frameAt(S, t) {
+  const sup = S.edges.filter(e => e.type === 'SUPERSEDES' && (e.seq ?? 0) <= t).map(e => e.target);
+  const memories = S.memories.filter(m => m.seq <= t).map(m => ({...m, status: sup.includes(m.id) ? 'superseded' : 'active'}));
+  const ids = new Set(memories.map(m => m.id));
+  const edges = S.edges.filter(e => {
+    if (e.seq != null && e.seq > t) return false;
+    const memEdge = ['SUPERSEDES', 'CONTRADICTS', 'DERIVED_FROM'].includes(e.type);
+    return !memEdge || (ids.has(e.source) && ids.has(e.target));
+  }).map(e => e.type === 'CONTRADICTS' && e.resolved_seq != null && e.resolved_seq > t ? {...e, resolved_seq: null} : e);
+  const byId = Object.fromEntries(memories.map(m => [m.id, m]));
+  const conflicts = edges.filter(e => e.type === 'CONTRADICTS' && (e.resolved_seq == null || e.resolved_seq > t) && byId[e.source]?.status === 'active' && byId[e.target]?.status === 'active')
+    .map(e => ({a_id: e.source, b_id: e.target, a_author: byId[e.source].author, b_author: byId[e.target].author, a_value: byId[e.source].value, b_value: byId[e.target].value, a_text: byId[e.source].text, b_text: byId[e.target].text, subject: byId[e.source].subject, attribute: byId[e.source].attribute}));
+  const tasks = S.tasks.filter(x => (x.seq ?? 0) <= t).map(x => ({...x,
+    status: x.done_seq != null && x.done_seq <= t ? 'done' : (x.claimed_seq != null && x.claimed_seq <= t ? 'claimed' : 'open'),
+    owner: x.claimed_seq != null && x.claimed_seq <= t ? x.owner : null}));
+  const messages = S.messages.filter(m => m.seq <= t);
+  // stale beliefs at t: read by first_seq <= t, replaced (SUPERSEDES seq <= t), replacement unread by t
+  const supBy = {}; edges.filter(e => e.type === 'SUPERSEDES').forEach(e => (supBy[e.target] ||= []).push(e.source));
+  const latest = id => { let cur = id, guard = 0; while (supBy[cur] && guard++ < 6) cur = supBy[cur][supBy[cur].length - 1]; return cur; };
+  const readBy = {}; S.reads.filter(r => (r.first_seq ?? r.seq) <= t).forEach(r => (readBy[r.agent] ||= new Set()).add(r.memory));
+  const inboxes = {};
+  for (const [agent, set] of Object.entries(readBy)) {
+    const list = [];
+    for (const mid of set) {
+      if (!supBy[mid]) continue; const L = latest(mid);
+      if (set.has(L) || !byId[L]) continue;
+      list.push({stale_id: mid, you_believed: byId[mid]?.text, current_id: L, now_true: byId[L].text, updated_by: byId[L].author});
+    }
+    if (list.length) inboxes[agent] = list;
+  }
+  const needs_review = edges.filter(e => e.type === 'DERIVED_FROM' && byId[e.source]?.status === 'active' && byId[e.target]?.status === 'superseded'
+      && !(supBy[e.target] || []).includes(e.source))
+    .map(e => ({id: e.source, text: byId[e.source].text, author: byId[e.source].author, rests_on: e.target, replaced_fact: byId[e.target].text,
+                replacement_id: latest(e.target), replacement: byId[latest(e.target)]?.text}));
+  return {...S, memories, edges, conflicts, tasks, messages, inboxes, needs_review, at: t, reads: S.reads.filter(r => (r.first_seq ?? r.seq) <= t),
+    stats: {agents: S.agents.length, memories: memories.length, active: memories.filter(m => m.status === 'active').length,
+            superseded: memories.filter(m => m.status === 'superseded').length, open_conflicts: conflicts.length,
+            stale_alerts: Object.values(inboxes).reduce((a, v) => a + v.length, 0), redactions: memories.reduce((a, m) => a + (m.redactions || []).length, 0)}};
+}
+function maxSeq(S) {
+  return Math.max(0, ...S.memories.map(m => m.seq), ...S.messages.map(m => m.seq), ...S.edges.map(e => e.seq || 0),
+    ...S.tasks.map(x => Math.max(x.seq || 0, x.claimed_seq || 0, x.done_seq || 0)));
+}
+function moments(S) {
+  return [...new Set([...S.memories.map(m => m.seq), ...S.messages.map(m => m.seq), ...S.edges.map(e => e.seq).filter(Boolean),
+    ...S.tasks.flatMap(x => [x.seq, x.claimed_seq, x.done_seq]).filter(Boolean)])].sort((a, b) => a - b);
+}
+function describe(S, t) {
+  const m = S.memories.find(x => x.seq === t); if (m) return [m.author, m.text];
+  const g = S.messages.find(x => x.seq === t); if (g) return [g.agent, g.text];
+  const e = S.edges.find(x => x.seq === t); if (e) return ['AgentOS', e.type === 'SUPERSEDES' ? 'A fact was replaced' : e.type === 'CONTRADICTS' ? 'A disagreement was flagged' : e.type.toLowerCase()];
+  const k = S.tasks.find(x => x.seq === t || x.claimed_seq === t || x.done_seq === t);
+  if (k) return [k.owner || 'Crew', (k.done_seq === t ? 'Finished: ' : k.claimed_seq === t ? 'Claimed: ' : 'New task: ') + k.title];
+  return ['', ''];
+}
+let travel = null;      // null = now
+function setMoment(t, animate = true) {
+  const S = STATE; if (!S?.memories.length) return;
+  const end = maxSeq(S);
+  if (t == null || t >= end) { travel = null; $('#tRange').value = end; show(S, animate); $('#tNow').setAttribute('aria-pressed', 'true');
+    const [w, x] = describe(S, end); $('#tLabel').innerHTML = `<i>NOW</i><b>${esc(w)}</b> ${esc(x)}`; return; }
+  travel = t; $('#tRange').value = t; $('#tNow').setAttribute('aria-pressed', 'false');
+  show(frameAt(S, t), animate);
+  const [w, x] = describe(S, t); $('#tLabel').innerHTML = `<i>MOMENT ${t}</i><b>${esc(w)}</b> ${esc(x)}`;
+}
+function syncRange() { const end = maxSeq(STATE || {memories: [], messages: [], edges: [], tasks: []}); $('#tRange').max = Math.max(1, end); if (travel == null) $('#tRange').value = end; }
+$('#tRange').addEventListener('input', e => { stopPlay(); setMoment(+e.target.value); });
+$('#tNow').addEventListener('click', () => { stopPlay(); setMoment(null); });
+$('#tPlay').addEventListener('click', () => replaying ? stopPlay() : replay());
+let playToken = 0;
+function stopPlay() { playToken++; replaying = false; $('#btnReplay').disabled = false; }
+async function replay() {
+  if (!STATE?.memories.length) return;
+  const my = ++playToken; replaying = true; $('#btnReplay').disabled = true;
+  const S = STATE, seqs = moments(S);
+  resetGraph(); $('#feed').innerHTML = ''; feedSeen.clear();
+  const step = REDUCED ? 0 : 520;
+  for (const t of seqs) {
+    if (my !== playToken) return;
+    setMoment(t, true);
+    if (step) await new Promise(r => setTimeout(r, step));
+  }
+  if (my === playToken) { setMoment(null); replaying = false; $('#btnReplay').disabled = false; }
+}
+
+/* ---------- render ---------- */
+function show(S, animate) {
+  VIEW = S;
+  renderStats(S.stats || {});
+  renderFeed(S);
+  renderSide();
+  syncGraph(S, animate);
+}
+function renderStats(s) {
+  const items = [['memories', 'memories'], ['active', 'active beliefs'], ['superseded', 'replaced facts'], ['open_conflicts', 'open conflicts'], ['stale_alerts', 'stale-belief alerts'], ['redactions', 'secrets redacted']];
+  $('#stats').innerHTML = items.map(([k, l]) => `<div class="stat ${lastStats[k] !== undefined && lastStats[k] !== s[k] ? 'flash' : ''}"><b>${s[k] ?? 0}</b><span>${l}</span></div>`).join('');
+  lastStats = {...s};
+  setTimeout(() => $$('.stat.flash').forEach(x => x.classList.remove('flash')), 900);
+}
+const feedSeen = new Set();
+function renderFeed(S) {
+  const feed = $('#feed');
+  const ids = new Set(S.messages.map(m => m.id));
+  if ([...feedSeen].some(id => !ids.has(id))) { feed.innerHTML = ''; feedSeen.clear(); }
+  if (!S.messages.length) feed.innerHTML = `<div class="empty">No messages yet. Run the demo story to wake the crew up.</div>`;
+  else $('.empty', feed)?.remove();
+  for (const m of S.messages) {
+    if (feedSeen.has(m.id)) continue;
+    feedSeen.add(m.id);
+    const el = document.createElement('div'); el.className = 'msg';
+    el.innerHTML = `<span class="av">${avatar(m.agent)}</span><div><div class="who" style="color:${COLOR[m.agent] || '#fff'}">${esc(m.agent)}</div><div class="txt">${esc(m.text)}</div>${(m.mentions || []).map(id => `<button class="chip" data-mem="${id}">${id}</button>`).join('')}</div>`;
+    feed.appendChild(el);
+  }
+  $('#feedCount').textContent = `${S.messages.length} messages`;
+  feed.scrollTop = feed.scrollHeight;
+}
+document.addEventListener('click', e => { const c = e.target.closest('[data-mem]'); if (c) selectMemory(c.dataset.mem); });
+
+let TAB = 'tasks';
+$$('.tabs button').forEach(b => b.addEventListener('click', () => { TAB = b.dataset.tab; $$('.tabs button').forEach(x => x.setAttribute('aria-selected', x === b)); renderSide(); }));
+function setTab(t) { TAB = t; $$('.tabs button').forEach(x => x.setAttribute('aria-selected', x.dataset.tab === t)); renderSide(); }
+function renderSide() {
+  const S = VIEW; if (!S) return;
+  const inboxN = Object.values(S.inboxes || {}).reduce((a, v) => a + v.length, 0) + (S.needs_review || []).length;
+  $('#bConf').textContent = S.conflicts.length || ''; $('#bConf').dataset.n = S.conflicts.length;
+  $('#bInbox').textContent = inboxN || ''; $('#bInbox').dataset.n = inboxN;
+  const side = $('#side');
+  if (TAB === 'tasks') {
+    side.innerHTML = S.tasks.length ? S.tasks.map(t => {
+      const deps = (t.depends_on || []).map(d => S.tasks.find(x => x.id === d)?.title || d);
+      return `<div class="task ${t.status}"><span class="st"></span><div>${esc(t.title)}<small>${t.status}${t.owner ? ' · ' + esc(t.owner) : ''}${deps.length ? ' · after ' + esc(deps.join(', ')) : ''}</small></div></div>`;
+    }).join('') : `<div class="empty">No tasks yet.</div>`;
+  } else if (TAB === 'conflicts') {
+    side.innerHTML = S.conflicts.length ? S.conflicts.map(c => `<div class="card alarm"><b>${esc(c.subject)} · ${esc(c.attribute)}</b>
+      <div class="vs" style="margin-top:10px"><div><small>${esc(c.a_author)} says</small><br>${esc(c.a_value)} <button class="chip" data-mem="${c.a_id}">${c.a_id}</button></div>
+      <div><small>${esc(c.b_author)} says</small><br>${esc(c.b_value)} <button class="chip" data-mem="${c.b_id}">${c.b_id}</button></div></div>
+      ${MODE === 'live' && !replaying ? `<div style="display:flex;gap:6px;margin-top:10px"><button class="btn btn-lime btn-sm" data-resolve="${c.a_id}|${c.b_id}">Keep ${esc(c.a_author)}'s</button><button class="btn btn-sm" style="background:#3A3A36;color:#fff" data-resolve="${c.b_id}|${c.a_id}">Keep ${esc(c.b_author)}'s</button></div>` : ''}</div>`).join('')
+      : `<div class="empty">No open conflicts. Nimbus is clear to ship.</div>`;
+  } else if (TAB === 'inbox') {
+    const rows = Object.entries(S.inboxes || {}).flatMap(([a, list]) => list.map(x => ({agent: a, ...x})));
+    const rev = S.needs_review || [];
+    const when = S.at ? `<div class="empty" style="padding-top:0">At moment ${S.at}</div>` : '';
+    side.innerHTML = when + (rev.length ? rev.map(r => `<div class="card alarm"><small>Needs review · ${esc(r.author)}'s work rests on a replaced fact</small><div style="margin:6px 0">${esc(r.text)} <button class="chip" data-mem="${r.id}">${r.id}</button></div><small>built on</small><div style="text-decoration:line-through;color:#A9A9A0;margin:4px 0">${esc(r.replaced_fact)}</div><small>now true</small><div>${esc(r.replacement || '')}</div></div>`).join('') : '') +
+      (rows.length ? rows.map(r => `<div class="card"><small>${esc(r.agent)} still believes</small><div style="text-decoration:line-through;color:#A9A9A0;margin:4px 0">${esc(r.you_believed)}</div><small>now true, from ${esc(r.updated_by)}</small><div>${esc(r.now_true)}</div></div>`).join('')
+      : (rev.length ? '' : `<div class="empty">Every agent is up to date.</div>`));
+  } else if (TAB === 'why') {
+    side.innerHTML = selected ? whyHTML(selected) : `<div class="empty">Click a memory in the graph or a chip in the chat.</div>`;
+  }
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-resolve]'); if (!b) return;
+  const [winner, loser] = b.dataset.resolve.split('|');
+  b.disabled = true;
+  try { await getJSON('/api/resolve', {method: 'POST', body: JSON.stringify({agent: 'You', winner, loser, reason: 'Resolved from the board'})}); } catch (x) { alert(x.message); }
+});
+
+/* provenance, computed from the graph snapshot */
+function whyHTML(id) {
+  const S = VIEW, m = S.memories.find(x => x.id === id);
+  if (!m) return `<div class="empty">That memory is not in view yet.</div>`;
+  const byId = Object.fromEntries(S.memories.map(x => [x.id, x]));
+  const walk = (start, type, seen = new Set()) => S.edges.filter(e => e.type === type && e.source === start && !seen.has(e.target))
+    .flatMap(e => { seen.add(e.target); return [byId[e.target], ...walk(e.target, type, seen)]; }).filter(Boolean);
+  const evidence = walk(id, 'DERIVED_FROM'), replaced = walk(id, 'SUPERSEDES');
+  const usedBy = S.edges.filter(e => e.type === 'DERIVED_FROM' && e.target === id).map(e => byId[e.source]).filter(Boolean);
+  const replacedBy = S.edges.filter(e => e.type === 'SUPERSEDES' && e.target === id).map(e => byId[e.source]).filter(Boolean);
+  const disputes = S.edges.filter(e => e.type === 'CONTRADICTS' && (e.source === id || e.target === id)).map(e => ({m: byId[e.source === id ? e.target : e.source], resolved: e.resolved_seq != null}));
+  const confirmed = S.edges.filter(e => e.type === 'CONFIRMED' && e.target === id).map(e => e.source);
+  const readers = [...new Set(S.reads.filter(r => r.memory === id).map(r => r.agent))];
+  const li = x => `<li data-mem="${x.id}"><b style="color:${COLOR[x.author] || '#fff'}">${esc(x.author)}</b> ${esc(x.text)}${x.status === 'superseded' ? ' <span class="via entity">replaced</span>' : ''}</li>`;
+  const row = (label, list, f = li) => list.length ? `<div class="row"><small>${label}</small><ul>${list.map(f).join('')}</ul></div>` : '';
+  return `<div class="why">
+    <small style="font:500 11px/1 var(--mono);color:#8A8A83">${m.id} · ${m.kind} · confidence ${Number(m.confidence).toFixed(2)}${m.status === 'superseded' ? ' · <span style="color:#FF8FA3">replaced</span>' : ''}</small>
+    <h4>${esc(m.text)}</h4>
+    ${(m.redactions || []).length ? `<div class="card alarm" style="margin:0 0 10px"><b>Data guard</b><br><small>Redacted before it reached shared memory: ${m.redactions.map(esc).join(', ')}</small></div>` : ''}
+    <div><span class="via">by ${esc(m.author)}</span>${(m.entities || []).slice(0, 5).map(e => `<span class="via graph">${esc(e)}</span>`).join('')}</div>
+    ${row('Replaced by', replacedBy)}${row('Built on this evidence', evidence)}${row('It replaced', replaced)}
+    ${row('Disputed by', disputes, d => `<li data-mem="${d.m.id}"><b style="color:${COLOR[d.m.author]}">${esc(d.m.author)}</b> ${esc(d.m.text)} ${d.resolved ? '<span class="via">settled</span>' : '<span class="via entity">open</span>'}</li>`)}
+    ${row('Later used by', usedBy)}
+    ${confirmed.length ? `<div class="row"><small>Confirmed by</small>${confirmed.map(esc).join(', ')}</div>` : ''}
+    ${readers.length ? `<div class="row"><small>Read by</small>${readers.map(r => `<span class="via" style="background:#2E2E2B;color:${COLOR[r] || '#fff'}">${esc(r)}</span>`).join('')}</div>` : ''}
+  </div>`;
+}
+function selectMemory(id) { selected = id; setTab('why'); pulseIds([id]); }
+
+/* ---------- ask box ---------- */
+$('#askForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const q = $('#askInput').value.trim(); if (!q) return;
+  let hits;
+  if (MODE === 'live') { try { hits = await getJSON('/api/recall', {method: 'POST', body: JSON.stringify({agent: 'You', query: q, k: 5})}); } catch (x) { hits = []; } }
+  else hits = localRecall(q);
+  const feed = $('#feed'); const el = document.createElement('div'); el.className = 'msg';
+  el.innerHTML = `<span class="av">${avatar('You')}</span><div><div class="who">You asked</div><div class="txt">${esc(q)}</div>
+    ${hits.length ? hits.slice(0, 5).map(h => { const v = (h.via || 'vector'); const cls = v.startsWith('graph') ? 'graph' : v.startsWith('entity') ? 'entity' : '';
+      return `<div class="txt" style="margin-top:8px"><span class="via ${cls}">${esc(v)}</span><b style="color:${COLOR[h.author] || '#fff'}">${esc(h.author)}</b> ${esc(h.text)} <button class="chip" data-mem="${h.id}">${h.id}</button></div>`; }).join('')
+      : '<div class="txt" style="margin-top:6px;color:#A9A9A0">Nothing in memory matches that yet.</div>'}
+    ${MODE !== 'live' ? '<div class="txt" style="margin-top:6px;color:#8A8A83;font-size:12px">Offline preview search. Start the server for Relate vector + graph recall.</div>' : ''}</div>`;
+  feed.appendChild(el); feed.scrollTop = feed.scrollHeight;
+  pulseIds(hits.map(h => h.id));
+  $('#askInput').value = '';
+});
+function localRecall(q) {
+  const tok = s => (s.toLowerCase().match(/[a-z0-9][a-z0-9.\-]*/g) || []).map(t => t.replace(/s$/, ''));
+  const qs = new Set(tok(q));
+  return VIEW.memories.filter(m => m.status === 'active').map(m => {
+    const ts = tok(m.text + ' ' + (m.entities || []).join(' '));
+    const hit = ts.filter(t => qs.has(t)).length; const ent = (m.entities || []).find(e => e.split(/[-.]/).every(p => qs.has(p.replace(/s$/, ''))));
+    return {...m, score: hit / Math.sqrt(ts.length + 1) + (ent ? .5 : 0), via: ent ? 'entity:' + ent : 'words'};
+  }).filter(m => m.score > 0).sort((a, b) => b.score - a.score);
+}
+
+/* ---------- buttons ---------- */
+$('#btnReplay').addEventListener('click', replay);
+$('#btnDemo').addEventListener('click', runDemo);
+$$('[data-run-demo]').forEach(a => a.addEventListener('click', () => setTimeout(runDemo, 650)));
+let demoBusy = false;
+const PACE = Math.max(.2, Math.min(8, +new URLSearchParams(location.search).get('pace') || 1.6));   // seconds per story beat; ?pace=3 for recording
+async function runDemo() {
+  if (demoBusy) return; demoBusy = true;
+  try {
+    if (MODE === 'live') {
+      stopPlay(); travel = null;
+      resetGraph(); $('#feed').innerHTML = ''; feedSeen.clear();
+      await getJSON('/api/demo', {method: 'POST', body: JSON.stringify({pace: PACE})});
+      setStatus('Running the demo story…'); setTimeout(() => setStatus(), PACE * 11000);
+    } else await replay();
+  } catch (x) { setStatus(x.message); }
+  setTimeout(() => demoBusy = false, 2000);
+}
+$('#missionForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (MODE !== 'live' || !INFO.llm) return;
+  resetGraph(); $('#feed').innerHTML = ''; feedSeen.clear();
+  try { await getJSON('/api/live', {method: 'POST', body: JSON.stringify({mission: $('#missionInput').value})}); setStatus(`Live crew thinking on ${INFO.model}…`); }
+  catch (x) { setStatus(x.message); }
+});
+
+/* ================================================================
+   GRAPH: small force layout on canvas
+   ================================================================ */
+const cv = $('#graph'), ctx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+const nodes = new Map();   // id -> node
+let links = [];
+let pulses = [];
+let alpha = 1;
+function resize() {
+  const r = cv.getBoundingClientRect(); DPR = Math.min(2, devicePixelRatio || 1);
+  W = r.width; H = r.height; cv.width = W * DPR; cv.height = H * DPR;
+}
+new ResizeObserver(resize).observe(cv);
+function resetGraph() { nodes.clear(); links = []; selected = null; }
+function syncGraph(S, animate) {
+  const now = performance.now();
+  const want = new Map();
+  S.memories.forEach(m => want.set(m.id, {kind: 'mem', m}));
+  S.memories.forEach(m => (m.entities || []).forEach(e => want.set('e:' + e, {kind: 'ent', name: e})));
+  for (const id of [...nodes.keys()]) if (!want.has(id)) nodes.delete(id);
+  for (const [id, w] of want) {
+    let n = nodes.get(id);
+    if (!n) {
+      const anchor = w.kind === 'ent' ? null : (w.m.entities || []).map(e => nodes.get('e:' + e)).find(Boolean);
+      n = {id, kind: w.kind, x: anchor ? anchor.x + (Math.random() - .5) * 40 : W / 2 + (Math.random() - .5) * 120,
+           y: anchor ? anchor.y + (Math.random() - .5) * 40 : H / 2 + (Math.random() - .5) * 120, vx: 0, vy: 0, born: animate ? now : now - 2000};
+      nodes.set(id, n);
+      alpha = Math.max(alpha, .6);
+    }
+    n.m = w.m; n.name = w.name;
+  }
+  links = [];
+  S.memories.forEach(m => (m.entities || []).forEach(e => links.push({s: m.id, t: 'e:' + e, type: 'ABOUT'})));
+  S.edges.forEach(e => { if (['SUPERSEDES', 'CONTRADICTS', 'DERIVED_FROM'].includes(e.type) && nodes.has(e.source) && nodes.has(e.target)) links.push({s: e.source, t: e.target, type: e.type, open: e.type === 'CONTRADICTS' && e.resolved_seq == null}); });
+  renderLegend(S);
+}
+function renderLegend(S) {
+  const names = [...new Set(S.memories.map(m => m.author))];
+  $('#legend').innerHTML = names.map(n => `<span><i style="background:${COLOR[n] || '#555'}"></i>${esc(n)}</span>`).join('') +
+    `<span><i style="background:#fff;border:1.5px dashed #77776F"></i>replaced</span><span><span class="ln"></span>supersedes</span><span><span class="ln dash"></span>conflict</span><span><span class="ln ev"></span>evidence</span>`;
+}
+function pulseIds(ids) { const now = performance.now(); ids.forEach(id => pulses.push({id, t: now})); }
+function radius(n) { return n.kind === 'ent' ? 4 : 8 + (n.m.confidence || .5) * 6; }
+function step() {
+  const arr = [...nodes.values()];
+  const k = alpha;
+  for (let i = 0; i < arr.length; i++) {
+    const a = arr[i];
+    for (let j = i + 1; j < arr.length; j++) {
+      const b = arr[j]; let dx = b.x - a.x, dy = b.y - a.y; let d2 = dx * dx + dy * dy || .01;
+      if (d2 > 90000) continue;
+      const f = (a.kind === 'ent' && b.kind === 'ent' ? 900 : 1700) / d2 * k;
+      const d = Math.sqrt(d2); dx /= d; dy /= d;
+      a.vx -= dx * f; a.vy -= dy * f; b.vx += dx * f; b.vy += dy * f;
+    }
+  }
+  for (const l of links) {
+    const a = nodes.get(l.s), b = nodes.get(l.t); if (!a || !b) continue;
+    const rest = l.type === 'ABOUT' ? 52 : 80, str = l.type === 'ABOUT' ? .025 : .04;
+    const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, f = (d - rest) * str * k;
+    a.vx += dx / d * f; a.vy += dy / d * f; b.vx -= dx / d * f; b.vy -= dy / d * f;
+  }
+  for (const n of arr) {
+    if (n === drag) continue;
+    n.vx += (W / 2 - n.x) * .004 * k; n.vy += (H / 2 - n.y) * .006 * k;
+    n.vx *= .82; n.vy *= .82; n.x += n.vx; n.y += n.vy;
+    const r = radius(n) + 6; n.x = Math.max(r, Math.min(W - r, n.x)); n.y = Math.max(r + 30, Math.min(H - r - 50, n.y));
+  }
+  alpha = Math.max(.08, alpha * .995);
+}
+function arrowHead(x1, y1, x2, y2, r, color) {
+  const a = Math.atan2(y2 - y1, x2 - x1), x = x2 - Math.cos(a) * (r + 2), y = y2 - Math.sin(a) * (r + 2);
+  ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(x, y);
+  ctx.lineTo(x - Math.cos(a - .45) * 9, y - Math.sin(a - .45) * 9); ctx.lineTo(x - Math.cos(a + .45) * 9, y - Math.sin(a + .45) * 9); ctx.fill();
+}
+let hover = null, drag = null;
+function draw(now) {
+  if (!W) { requestAnimationFrame(draw); return; }
+  step();
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H);
+  // links
+  for (const l of links) {
+    const a = nodes.get(l.s), b = nodes.get(l.t); if (!a || !b) continue;
+    ctx.save();
+    if (l.type === 'ABOUT') { ctx.strokeStyle = 'rgba(21,21,21,.13)'; ctx.lineWidth = 1; }
+    else if (l.type === 'SUPERSEDES') { ctx.strokeStyle = '#151515'; ctx.lineWidth = 2; }
+    else if (l.type === 'DERIVED_FROM') { ctx.strokeStyle = '#6E9A00'; ctx.lineWidth = 1.6; }
+    else if (l.type === 'CONTRADICTS') { ctx.strokeStyle = l.open ? '#FF4D6D' : 'rgba(255,77,109,.35)'; ctx.lineWidth = l.open ? 2.6 : 1.4; ctx.setLineDash([6, 5]); ctx.lineDashOffset = l.open && !REDUCED ? -now / 40 : 0; }
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.restore();
+    if (l.type === 'SUPERSEDES') arrowHead(a.x, a.y, b.x, b.y, radius(b), '#151515');
+    if (l.type === 'DERIVED_FROM') arrowHead(a.x, a.y, b.x, b.y, radius(b), '#6E9A00');
+  }
+  // nodes
+  for (const n of nodes.values()) {
+    const age = REDUCED ? 1 : Math.min(1, (now - n.born) / 520), s = easeBack(age);
+    const r = radius(n) * Math.max(0, s);
+    if (n.kind === 'ent') {
+      ctx.fillStyle = '#151515'; ctx.beginPath(); ctx.arc(n.x, n.y, r, 0, 7); ctx.fill();
+      ctx.font = '500 11px JetBrains Mono, monospace'; ctx.fillStyle = 'rgba(21,21,21,.62)'; ctx.textAlign = 'center';
+      ctx.globalAlpha = age; ctx.fillText(n.name, n.x, n.y - 9); ctx.globalAlpha = 1;
+      continue;
+    }
+    const m = n.m, col = COLOR[m.author] || '#888', old = m.status === 'superseded';
+    if (age < 1) { ctx.strokeStyle = col; ctx.globalAlpha = 1 - age; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(n.x, n.y, radius(n) + age * 26, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
+    ctx.beginPath(); ctx.arc(n.x, n.y, r, 0, 7);
+    if (old) { ctx.fillStyle = '#fff'; ctx.fill(); ctx.setLineDash([3, 3]); ctx.strokeStyle = '#77776F'; ctx.lineWidth = 1.6; ctx.stroke(); ctx.setLineDash([]); }
+    else { ctx.fillStyle = col; ctx.fill(); ctx.strokeStyle = '#151515'; ctx.lineWidth = 2; ctx.stroke(); }
+    if (!old && r > 6) { ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.ellipse(n.x - r * .3, n.y - r * .35, r * .32, r * .2, -.5, 0, 7); ctx.fill(); }
+    if (n.id === selected) { ctx.strokeStyle = '#CDFB2F'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(n.x, n.y, r + 5, 0, 7); ctx.stroke(); ctx.strokeStyle = '#151515'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(n.x, n.y, r + 7.5, 0, 7); ctx.stroke(); }
+  }
+  // pulses from recall
+  pulses = pulses.filter(p => now - p.t < 1400);
+  for (const p of pulses) {
+    const n = nodes.get(p.id); if (!n) continue; const q = (now - p.t) / 1400;
+    ctx.strokeStyle = `rgba(110,154,0,${1 - q})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(n.x, n.y, radius(n) + 4 + q * 30, 0, 7); ctx.stroke();
+  }
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+function pick(ev) {
+  const r = cv.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top;
+  let best = null, bd = 1e9;
+  for (const n of nodes.values()) { const d = Math.hypot(n.x - x, n.y - y); if (d < radius(n) + 8 && d < bd) { best = n; bd = d; } }
+  return {n: best, x, y};
+}
+cv.addEventListener('pointermove', ev => {
+  if (drag) { const p = pick(ev); drag.x = p.x; drag.y = p.y; drag.vx = drag.vy = 0; alpha = Math.max(alpha, .3); return; }
+  const {n, x, y} = pick(ev); const tip = $('#tip');
+  if (n) {
+    tip.innerHTML = n.kind === 'ent' ? `topic <b>${esc(n.name)}</b>` : `<b style="color:${COLOR[n.m.author] || '#fff'}">${esc(n.m.author)}</b> ${esc(n.m.text)}${n.m.status === 'superseded' ? '<br><i style="color:#FF8FA3">replaced</i>' : ''}`;
+    tip.style.left = Math.min(x + 14, W - 270) + 'px'; tip.style.top = (y + 14) + 'px'; tip.style.opacity = 1; cv.style.cursor = 'pointer';
+  } else { tip.style.opacity = 0; cv.style.cursor = 'grab'; }
+});
+cv.addEventListener('pointerdown', ev => { const {n} = pick(ev); if (n) { drag = n; cv.setPointerCapture(ev.pointerId); if (n.kind === 'mem') selectMemory(n.id); } });
+cv.addEventListener('pointerup', () => { drag = null; });
+cv.addEventListener('pointerleave', () => { $('#tip').style.opacity = 0; });
+
+
+/* ================================================================
+   RELATE IN THE BROWSER (WebAssembly)
+   ================================================================ */
+const PRESETS = [
+  ['Who believed a fact that changed?', `MATCH (a:Agent)-[r:READ]->(old:Memory)<-[s:SUPERSEDES]-(new:Memory)
+WHERE r.first_seq < s.seq
+RETURN a.name AS agent, old.text AS believed, new.text AS now_true, new.author AS corrected_by`],
+  ['Evidence behind the ship decision', `MATCH p = (d:Memory {kind:'decision'})-[:DERIVED_FROM*1..3]->(e:Memory)
+RETURN length(p) AS depth, e.author AS author, e.text AS evidence
+ORDER BY depth`],
+  ['Disagreements and outcomes', `MATCH (a:Memory)-[c:CONTRADICTS]->(b:Memory)
+OPTIONAL MATCH (w:Memory)-[:SUPERSEDES]->(l:Memory)
+WHERE (w = a AND l = b) OR (w = b AND l = a)
+RETURN a.subject AS about, a.author + ' says ' + a.value AS claim,
+       b.author + ' says ' + b.value AS other, w.author AS kept`],
+  ['Most connected topics', `MATCH (e:Entity)<-[:ABOUT]-(m:Memory)
+RETURN e.name AS topic, count(m) AS memories, collect(DISTINCT m.author) AS agents
+ORDER BY memories DESC LIMIT 8`],
+  ['Who wrote, who read', `MATCH (a:Agent)
+OPTIONAL MATCH (a)-[:WROTE]->(w:Memory)
+WITH a, count(w) AS wrote
+OPTIONAL MATCH (a)-[:READ]->(r:Memory)
+RETURN a.name AS agent, wrote, count(r) AS read ORDER BY wrote DESC`],
+  ['Secrets the guard removed', `MATCH (m:Memory) WHERE size(m.redactions) > 0
+RETURN m.author AS agent, m.redactions AS removed, m.text AS stored_text`],
+];
+$('#presets').innerHTML = PRESETS.map(([l], i) => `<button type="button" data-p="${i}">${esc(l)}</button>`).join('');
+$('#cyText').value = PRESETS[0][1];
+$('#presets').addEventListener('click', e => {
+  const b = e.target.closest('[data-p]'); if (!b) return;
+  $$('#presets button').forEach(x => x.setAttribute('aria-pressed', x === b));
+  $('#cyText').value = PRESETS[+b.dataset.p][1]; runCypher();
+});
+let RMOD = null, RDB = null, RFOR = null, RLOADING = null, RINFO = '';
+async function relateModule() {
+  if (RMOD) return RMOD;
+  const local = new URL('relate/relate.js', document.baseURI).href;
+  const cdn = 'https://cdn.jsdelivr.net/npm/@relate/relate-wasm@1.6.0/relate.js';
+  let lastErr;
+  for (const src of (location.protocol === 'file:' ? [cdn] : [local, cdn])) {
+    try { const m = await import(src); await m.default(); RMOD = m; return m; } catch (e) { lastErr = e; }
+  }
+  throw lastErr;
+}
+function buildGraph(S) {
+  const t0 = performance.now();
+  const db = new RMOD.RelateDb();
+  const q = (c, p) => { const r = JSON.parse(db.execute(c, p ? JSON.stringify(p) : null)); if (r.error) throw new Error(r.error); return r; };
+  const nul = v => v === undefined ? null : v;
+  q("UNWIND $xs AS x CREATE (:Agent {key:x.name, name:x.name, role:x.role})", {xs: S.agents.map(a => ({name: a.name, role: nul(a.role)}))});
+  q("UNWIND $xs AS x CREATE (:Memory {key:x.id, id:x.id, text:x.text, kind:x.kind, subject:x.subject, attribute:x.attribute, value:x.value, confidence:x.confidence, status:x.status, seq:x.seq, author:x.author, redactions:x.redactions})",
+    {xs: S.memories.map(m => ({id: m.id, text: m.text, kind: nul(m.kind), subject: nul(m.subject), attribute: nul(m.attribute), value: nul(m.value),
+      confidence: nul(m.confidence), status: m.status, seq: m.seq, author: m.author, redactions: m.redactions || []}))});
+  q("UNWIND $xs AS x CREATE (:Entity {key:x, name:x})", {xs: [...new Set(S.memories.flatMap(m => m.entities || []))]});
+  q("UNWIND $xs AS x CREATE (:Task {key:x.id, id:x.id, title:x.title, status:x.status, owner:x.owner})", {xs: S.tasks.map(t => ({id: t.id, title: t.title, status: t.status, owner: nul(t.owner)}))});
+  q("UNWIND $xs AS x MATCH (a:Agent {key:x.author}), (m:Memory {key:x.id}) CREATE (a)-[:WROTE]->(m)", {xs: S.memories.map(m => ({author: m.author, id: m.id}))});
+  q("UNWIND $xs AS x MATCH (m:Memory {key:x.m}), (e:Entity {key:x.e}) CREATE (m)-[:ABOUT]->(e)", {xs: S.memories.flatMap(m => (m.entities || []).map(e => ({m: m.id, e})))});
+  q("UNWIND $xs AS x MATCH (a:Agent {key:x.agent}), (m:Memory {key:x.memory}) CREATE (a)-[:READ {seq:x.seq, first_seq:x.first_seq}]->(m)",
+    {xs: S.reads.map(r => ({agent: r.agent, memory: r.memory, seq: r.seq, first_seq: nul(r.first_seq ?? r.seq)}))});
+  for (const type of ['SUPERSEDES', 'CONTRADICTS', 'DERIVED_FROM', 'CONFIRMED', 'CLAIMED', 'DEPENDS_ON', 'FOR_TASK', 'RELATED_TO']) {
+    const xs = S.edges.filter(e => e.type === type).map(e => ({s: e.source, t: e.target, seq: nul(e.seq), rs: nul(e.resolved_seq)}));
+    if (xs.length) q(`UNWIND $xs AS x MATCH (a {key:x.s}), (b {key:x.t}) CREATE (a)-[:${type} {seq:x.seq, resolved_seq:x.rs}]->(b)`, {xs});
+  }
+  const n = q("MATCH (n) RETURN count(n) AS n").rows[0].n, r = q("MATCH ()-[r]->() RETURN count(r) AS r").rows[0].r;
+  return {db, n, r, ms: Math.round(performance.now() - t0)};
+}
+async function ensureRelate() {
+  if (RDB && RFOR === STATE) return RDB;
+  if (!RLOADING) { $('#engine').textContent = 'Loading Relate (WebAssembly)…'; RLOADING = relateModule(); }
+  await RLOADING;
+  const g = buildGraph(STATE); RDB = g.db; RFOR = STATE;
+  RINFO = `Engine: <b>Relate 1.6.0, WebAssembly, in this tab</b> · graph: ${g.n} nodes, ${g.r} relationships, loaded in ${g.ms} ms`;
+  $('#engine').innerHTML = RINFO;
+  return RDB;
+}
+const cell = v => v == null ? '<span style="color:#6A6A64">null</span>'
+  : Array.isArray(v) ? esc(v.map(x => typeof x === 'object' ? JSON.stringify(x) : x).join(', '))
+  : typeof v === 'object' ? esc(JSON.stringify(v)) : esc(v);
+async function runCypher() {
+  const out = $('#cyOut');
+  try {
+    const db = await ensureRelate();
+    const r = JSON.parse(db.execute($('#cyText').value, null));
+    if (r.error) { out.innerHTML = `<div class="err">${esc(r.error)}</div>`; return; }
+    out.innerHTML = r.rows.length
+      ? `<table><thead><tr>${r.columns.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${r.rows.map(row => `<tr>${r.columns.map(c => `<td>${cell(row[c])}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+      : `<div class="err" style="color:#A9A9A0">No rows.</div>`;
+    $('#engine').innerHTML = RINFO + ` · last query ${r.elapsed_ms != null ? (Math.round(r.elapsed_ms * 10) / 10) : "?"} ms, ${r.rows.length} rows`;
+  } catch (e) {
+    RLOADING = null;
+    out.innerHTML = `<div class="err">Couldn't start Relate in this browser: ${esc(e.message || e)}</div>`;
+  }
+}
+$('#cyRun').addEventListener('click', runCypher);
+$('#cyText').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); runCypher(); } });
+new IntersectionObserver((es, ob) => es.forEach(e => { if (e.isIntersecting) { ob.disconnect(); runCypher(); } }), {rootMargin: '300px'}).observe($('#console'));
+/* ---------------- start ---------------- */
+buildFan(); buildCrewLine();
+document.fonts?.ready.then(() => playIntro()) ?? playIntro();
+boot();
+</script>
+</body>
+</html>

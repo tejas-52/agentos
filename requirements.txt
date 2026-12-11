@@ -1,0 +1,4 @@
+relate-db>=1.6,<2
+mcp>=2.0,<3
+uvicorn>=0.30
+pytest>=8

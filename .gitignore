@@ -1,0 +1,8 @@
+.env
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+*.egg-info/
+# the store is committed on purpose: data/agentos.rl
+.claude/settings.local.json
