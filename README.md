@@ -171,6 +171,8 @@ python -m agentos serve
 # open http://127.0.0.1:8765  and press "Run the demo story"
 ```
 
+The button rebuilds `data/agentos.rl` with new memory ids, so ids quoted in this README (like `m_032ebedc56`) stop resolving. To get the committed store back: stop the server, then `git checkout data/agentos.rl`. To keep it safe, start with `python -m agentos serve --no-reset` and use the live page instead.
+
 You'll see five agents work through a dark-mode release:
 
 1. Mochi researches and writes findings, including *"tokens live in theme.css"* and *"minimum Safari is 16"*.
