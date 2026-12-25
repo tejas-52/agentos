@@ -1,7 +1,7 @@
 """Local, dependency-free text embeddings.
 
 AgentOS stores a vector on every memory so agents can recall by meaning.
-To keep the store reproducible (judges can clone and run with no API key),
+To keep the store reproducible (anyone can clone and run with no API key),
 the vector index always uses this deterministic hashing embedder:
 word unigrams + bigrams + character trigrams, signed feature hashing,
 L2-normalised. It is small, fast, and good enough for "find memories that
