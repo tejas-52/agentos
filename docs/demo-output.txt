@@ -43,5 +43,5 @@
   Nimbus > Fixed, tested and shipped. Ask me why and I'll show you the graph.
          why(m_032ebedc56): Sprout: Release notes: dark mode follows your OS <- Jelly: All dark-mode screens pass WCAG AA contr <- Jelly: Test matrix says Safari 15.4 still has 9 <- Pixel: Dark theme implemented as a [data-theme= <- Mochi: 38% of support tickets this quarter ask 
 
-Store: /home/claude/agentos/data/agentos.rl
+Store: data/agentos.rl
 Stats: {"agents": 5, "memories": 18, "active": 15, "superseded": 3, "entities": 21, "open_conflicts": 0, "stale_alerts": 3, "redactions": 3, "needs_review": 0}

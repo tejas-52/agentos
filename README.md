@@ -6,8 +6,6 @@
 
 A crew of agents reads and writes one graph stored in a single [Relate](https://relatedb.ai) file. When one agent learns something, the others know it. When a fact changes, everyone who relied on it gets told.
 
-> Demo video: _add your YouTube / Loom link here_
-
 ![AgentOS live board](docs/board.png)
 
 ## Try it in 2 minutes
@@ -64,7 +62,7 @@ The relationships that matter:
 ## How it uses Relate
 
 - **Mode: single file** (`data/agentos.rl`)
-- **Why this mode:** the crew's memory is an artifact you want to keep, diff, copy and hand to someone else, exactly like a SQLite file. One file means one `git add`, and judges can open it with plain `relate` in Python with no setup. In-memory would vanish when the agents stop. A directory store would let a reader open it while the writer runs, but AgentOS already gives every reader live access through the server, so the simpler single file wins.
+- **Why this mode:** the crew's memory is an artifact you want to keep, diff, copy and hand to someone else, exactly like a SQLite file. One file means one `git add`, and anyone can open it with plain `relate` in Python with no setup. In-memory would vanish when the agents stop. A directory store would let a reader open it while the writer runs, but AgentOS already gives every reader live access through the server, so the simpler single file wins.
 - **What the graph models:** agents, their memories (with a 256-dim embedding on each), the entities those memories are about, tasks, and chat messages, plus the relationships in the table above.
 
 What Relate does in AgentOS:
@@ -290,9 +288,15 @@ data/agentos.rl the persistent store
 
 ## Honest limits
 
-- Embeddings come from a local hashing embedder, so judges can run everything offline with identical results. It matches words and word parts, not deep meaning. The graph expansion and entity anchoring do much of the semantic work. Swapping in a real embedding model only changes `embed.py`.
+- Embeddings come from a local hashing embedder, so anyone can run everything offline with identical results. It matches words and word parts, not deep meaning. The graph expansion and entity anchoring do much of the semantic work. Swapping in a real embedding model only changes `embed.py`.
 - One AgentOS process owns the store (Relate's single-writer rule). Other agents scale out by connecting to it over MCP or HTTP.
 - Contradiction detection needs structured facts (`subject`, `attribute`, `value`). The live prompt asks the model for them. Free-text memories are still stored, recalled and linked, but not compared.
+
+## Status and contributing
+
+AgentOS is at an early stage (version 0.1.0) and has one maintainer. It started in December 2026 as a hackathon project. The API and the store format can still change.
+
+Bug reports, questions and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). For security problems, see [SECURITY.md](SECURITY.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
